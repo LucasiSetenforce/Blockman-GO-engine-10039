@@ -2,6 +2,8 @@ package com.sandboxol.blockmango;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
@@ -15,11 +17,15 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.graphics.Color;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.sandboxol.blockmango.EchoesHelper.EchoesHelperListener;
 
@@ -30,6 +36,8 @@ import org.json.JSONTokener;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.BufferedReader;
+import java.io.FileReader;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -92,6 +100,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     // ===========================================================
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
         toggleHideBar();
         getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(new View.OnSystemUiVisibilityChangeListener() {
             @Override
@@ -101,10 +110,136 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
                 }
             }
         });
-        super.onCreate(savedInstanceState);
+
         StartupTrace.attach(this);
         StartupTrace.mark("activity-onCreate-after-super");
 
+        // Diagnostic builds deliberately show the last startup trace before
+        // loading any native libraries. If the game crashes after Start Game,
+        // the next launch can display the exact last completed startup stage.
+        showDiagnosticScreen();
+    }
+
+    private void showDiagnosticScreen() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(20, 12, 20, 12);
+        root.setBackgroundColor(Color.rgb(18, 18, 22));
+
+        TextView heading = new TextView(this);
+        heading.setText("Blockman GO — startup diagnostics");
+        heading.setTextColor(Color.WHITE);
+        heading.setTextSize(20);
+        root.addView(heading, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView help = new TextView(this);
+        help.setText("The log below is from this app's private storage. Copy it after a failed launch, then send it in ChatGPT.");
+        help.setTextColor(Color.LTGRAY);
+        help.setPadding(0, 8, 0, 8);
+        root.addView(help, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        ScrollView scroll = new ScrollView(this);
+        TextView logText = new TextView(this);
+        logText.setTextColor(Color.rgb(145, 255, 160));
+        logText.setTextSize(12);
+        logText.setTextIsSelectable(true);
+        logText.setText(readStartupTrace());
+        scroll.addView(logText);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f));
+
+        Button copyButton = new Button(this);
+        copyButton.setText("Copy startup log");
+        copyButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                String report = readStartupTrace();
+                ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (clipboard != null) {
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Blockman startup log", report));
+                    Toast.makeText(EchoesActivity.this, "Startup log copied", Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(EchoesActivity.this, "Clipboard unavailable", Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+        root.addView(copyButton, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Button startButton = new Button(this);
+        startButton.setText("Start game");
+        startButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                StartupTrace.mark("diagnostic-start-button-pressed");
+                startGameInitialization();
+            }
+        });
+        root.addView(startButton, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        setContentView(root);
+    }
+
+    private String readStartupTrace() {
+        File traceFile = new File(getFilesDir(), "startup-trace.txt");
+        StringBuilder report = new StringBuilder();
+        report.append("Package: ").append(getPackageName()).append("\\n");
+        report.append("Device: ").append(Build.MANUFACTURER).append(" ")
+                .append(Build.MODEL).append(" / Android ").append(Build.VERSION.RELEASE).append("\\n");
+        report.append("Trace file: ").append(traceFile.getAbsolutePath()).append("\\n\\n");
+
+        if (traceFile.isFile()) {
+            BufferedReader reader = null;
+            try {
+                reader = new BufferedReader(new FileReader(traceFile));
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    report.append(line).append('\\n');
+                }
+            } catch (IOException error) {
+                report.append("Could not read trace: ").append(error.toString()).append('\\n');
+            } finally {
+                if (reader != null) {
+                    try { reader.close(); } catch (IOException ignored) {}
+                }
+            }
+        } else {
+            report.append("No trace file exists yet. The app may be crashing before Activity.onCreate.\\n");
+        }
+
+        File crashDir = new File(getFilesDir(), "crashes");
+        File[] crashFiles = crashDir.listFiles();
+        if (crashFiles != null && crashFiles.length > 0) {
+            java.util.Arrays.sort(crashFiles, new java.util.Comparator<File>() {
+                @Override
+                public int compare(File left, File right) {
+                    return Long.compare(right.lastModified(), left.lastModified());
+                }
+            });
+            File latest = crashFiles[0];
+            report.append("\\n--- Latest Java crash report: ").append(latest.getName()).append(" ---\\n");
+            BufferedReader crashReader = null;
+            try {
+                crashReader = new BufferedReader(new FileReader(latest));
+                String line;
+                while ((line = crashReader.readLine()) != null) {
+                    report.append(line).append('\\n');
+                }
+            } catch (IOException error) {
+                report.append("Could not read Java crash report: ").append(error.toString()).append('\\n');
+            } finally {
+                if (crashReader != null) {
+                    try { crashReader.close(); } catch (IOException ignored) {}
+                }
+            }
+        }
+        return report.toString();
+    }
+
+    private void startGameInitialization() {
         // singleton reference initialize.
         s_mainActivity = this;
 
@@ -113,18 +248,6 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         this.init();
         StartupTrace.mark("after-activity-init");
 
-        // if you are in debug mode. maybe you will sleep same time to wait for adb startup.
-        /*
-        try
-		{
-			Thread.sleep(10000);
-		}
-		catch (InterruptedException e)
-		{
-			// TODO Auto-generated catch block
-			e.printStackTrace();
-		}
-		*/
         StartupTrace.mark("before-EchoesHelper-init");
         EchoesHelper.init(this);
         StartupTrace.mark("after-EchoesHelper-init");
