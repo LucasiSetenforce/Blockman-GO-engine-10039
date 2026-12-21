@@ -401,6 +401,25 @@ jobs:
           echo "=== Total asset files ==="
           find src/main/assets/resources -type f | wc -l
 
+      - name: Validate staged game resources
+        working-directory: engine-main/client/Shells/Android/Blockmango/app
+        run: |
+          set -euo pipefail
+          ROOT=src/main/assets/resources
+          echo "Checking staged game resources at $ROOT"
+          test -s "$ROOT/resource.cfg" || { echo "ERROR: resource.cfg missing/empty"; exit 1; }
+          test -s "$ROOT/Media/engineVersion.json" || { echo "ERROR: Media/engineVersion.json missing/empty"; exit 1; }
+          test -d "$ROOT/Media" || { echo "ERROR: Media directory missing"; exit 1; }
+          test -d "$ROOT/recipe" || { echo "ERROR: recipe directory missing"; exit 1; }
+          FILE_COUNT=$(find "$ROOT" -type f | wc -l)
+          TOTAL_BYTES=$(du -sb "$ROOT" | cut -f1)
+          echo "Resource file count: $FILE_COUNT"
+          echo "Resource bytes: $TOTAL_BYTES"
+          # A nearly empty resources folder is not a usable game package.
+          test "$FILE_COUNT" -gt 100 || { echo "ERROR: too few resource files staged ($FILE_COUNT)"; exit 1; }
+          test "$TOTAL_BYTES" -gt 1048576 || { echo "ERROR: staged resources are unexpectedly small ($TOTAL_BYTES bytes)"; exit 1; }
+          echo "Required game resource checks passed."
+
       # ----------------------------------------------------------------
       # Step 7: Build the APK via Gradle.
       # The Gradle wrapper (gradlew) uses Java's HttpsURLConnection to
