@@ -102,12 +102,16 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
             }
         });
         super.onCreate(savedInstanceState);
+        StartupTrace.attach(this);
+        StartupTrace.mark("activity-onCreate-after-super");
 
         // singleton reference initialize.
         s_mainActivity = this;
 
         this.mHandler = new EchoesHandler(this);
+        StartupTrace.mark("before-activity-init");
         this.init();
+        StartupTrace.mark("after-activity-init");
 
         // if you are in debug mode. maybe you will sleep same time to wait for adb startup.
         /*
@@ -121,7 +125,9 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
 			e.printStackTrace();
 		}
 		*/
+        StartupTrace.mark("before-EchoesHelper-init");
         EchoesHelper.init(this);
+        StartupTrace.mark("after-EchoesHelper-init");
         TelephonyManager mTm = (TelephonyManager) this.getSystemService(Context.TELEPHONY_SERVICE);
         String deviceModel = android.os.Build.MODEL;
         String deviceBrand = android.os.Build.BRAND;
@@ -285,7 +291,9 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     public void onCreateView() {
+        StartupTrace.mark("before-EchoesRenderer-constructor-native-library-load");
         this.mRenderer = new EchoesRenderer(mHandler);
+        StartupTrace.mark("after-EchoesRenderer-constructor-native-library-load");
         this.mGLSurfaceView = new EchoesGLSurfaceView(this);
         this.mGLSurfaceView.setEchoesRenderer(mRenderer);
         this.mGLSurfaceView.SetMainHandler(mHandler);
