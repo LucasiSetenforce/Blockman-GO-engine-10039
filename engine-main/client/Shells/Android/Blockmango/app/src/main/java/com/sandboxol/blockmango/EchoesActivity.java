@@ -186,10 +186,10 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     private String readStartupTrace() {
         File traceFile = new File(getFilesDir(), "startup-trace.txt");
         StringBuilder report = new StringBuilder();
-        report.append("Package: ").append(getPackageName()).append("\\n");
+        report.append("Package: ").append(getPackageName()).append("\n");
         report.append("Device: ").append(Build.MANUFACTURER).append(" ")
-                .append(Build.MODEL).append(" / Android ").append(Build.VERSION.RELEASE).append("\\n");
-        report.append("Trace file: ").append(traceFile.getAbsolutePath()).append("\\n\\n");
+                .append(Build.MODEL).append(" / Android ").append(Build.VERSION.RELEASE).append("\n");
+        report.append("Trace file: ").append(traceFile.getAbsolutePath()).append("\n\n");
 
         if (traceFile.isFile()) {
             BufferedReader reader = null;
@@ -197,17 +197,17 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
                 reader = new BufferedReader(new FileReader(traceFile));
                 String line;
                 while ((line = reader.readLine()) != null) {
-                    report.append(line).append('\\n');
+                    report.append(line).append('\n');
                 }
             } catch (IOException error) {
-                report.append("Could not read trace: ").append(error.toString()).append('\\n');
+                report.append("Could not read trace: ").append(error.toString()).append('\n');
             } finally {
                 if (reader != null) {
                     try { reader.close(); } catch (IOException ignored) {}
                 }
             }
         } else {
-            report.append("No trace file exists yet. The app may be crashing before Activity.onCreate.\\n");
+            report.append("No trace file exists yet. The app may be crashing before Activity.onCreate.\n");
         }
 
         File crashDir = new File(getFilesDir(), "crashes");
@@ -220,16 +220,16 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
                 }
             });
             File latest = crashFiles[0];
-            report.append("\\n--- Latest Java crash report: ").append(latest.getName()).append(" ---\\n");
+            report.append("\n--- Latest Java crash report: ").append(latest.getName()).append(" ---\n");
             BufferedReader crashReader = null;
             try {
                 crashReader = new BufferedReader(new FileReader(latest));
                 String line;
                 while ((line = crashReader.readLine()) != null) {
-                    report.append(line).append('\\n');
+                    report.append(line).append('\n');
                 }
             } catch (IOException error) {
-                report.append("Could not read Java crash report: ").append(error.toString()).append('\\n');
+                report.append("Could not read Java crash report: ").append(error.toString()).append('\n');
             } finally {
                 if (crashReader != null) {
                     try { crashReader.close(); } catch (IOException ignored) {}
