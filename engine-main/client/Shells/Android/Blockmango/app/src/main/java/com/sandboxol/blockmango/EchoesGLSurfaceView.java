@@ -46,7 +46,9 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
     // Set to false to restore the original matchmaking-based flow (which
     // requires the external sandboxol dispatch + auth services).
     // -------------------------------------------------------------------------
-    private static final boolean LOCAL_MODE = true;
+    // Diagnostic build: bypass the in-process native server to isolate startup crashes.
+    // This restores the legacy remote matchmaking path; it is not the final gameplay fix.
+    private static final boolean LOCAL_MODE = false;
     private static final int LOCAL_SERVER_PORT = 19130;
 
     // How long to wait for the in-process server to finish booting (engine
