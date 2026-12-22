@@ -33,7 +33,7 @@ on:
       build_type:
         description: 'Build type (Debug or Release)'
         required: true
-        default: 'Debug'
+        default: 'Release'
         type: choice
         options:
           - Debug
