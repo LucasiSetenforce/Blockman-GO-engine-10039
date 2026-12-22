@@ -582,11 +582,9 @@ void RenderGlobal::setupTerrain(float rdt)
 		}
 #endif
 
-		if (!pSetVisibility)
-		{
-			pSetVisibility = SetVisibility::s_Empty;
-		}
-
+		// Missing visibility data is not proof that a section is occluded.
+		// Fail open while chunk/visibility data is streaming so terrain BFS can
+		// still reach and render neighbouring sections.
 		for (int i = 0; i < 6; ++i)
 		{
 			Facing* facingIter = Facing::VALUES[i];
@@ -596,7 +594,7 @@ void RenderGlobal::setupTerrain(float rdt)
 
 			Vector3i sectionID = pDetectSection->blockPos / 16;
 			if ((!info.hasDirection(facingIter->getOpposite())) &&
-				(facing == NULL || (pSetVisibility->getVisibility(facing->getOpposite(), facingIter))) &&
+				(facing == NULL || pSetVisibility == nullptr || pSetVisibility->getVisibility(facing->getOpposite(), facingIter)) &&
 				pDetectSection != NULL && pDetectSection->setFrameIndex(frameIndex) &&
 				m_mainCamera->getFrustum().intersect(pDetectSection->rendererBoundingBox))
 			{
