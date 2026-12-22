@@ -102,8 +102,8 @@ void SectionRenderer::checkRebuild()
 			// when the player teleport in world.
 			if (pChunk->m_posX != m_chunkPos.x || pChunk->m_posZ != m_chunkPos.y)
 			{
-				LordLogError("Error in SectionRenderer::checkRebuild the cacehd chunk has woring position! expect pos [%d, %d], reality pos[%d, %d]",
-					m_chunkPos.x, m_chunkPos.y, pChunk->m_posX, pChunk->m_posZ);
+				LordLogError("Error in SectionRenderer::checkRebuild cached chunk position changed; invalidating section cache.");
+				markDirty();
 				return;
 			}
 
@@ -116,7 +116,8 @@ void SectionRenderer::checkRebuild()
 		}
 		else
 		{
-			LordLogError("Error in SectionRenderer::checkRebuild the cacehd chunk is gone away! chunk pos [%d, %d]", m_chunkPos.x, m_chunkPos.y);
+			LordLogError("Error in SectionRenderer::checkRebuild cached chunk is no longer available; invalidating section cache.");
+			markDirty();
 		}
 	}
 }
@@ -462,8 +463,12 @@ SetVisibility* SectionRenderer::getSectionVisibility()
 		return m_visibilityCache;
 	}
 	auto pChunk = std::static_pointer_cast<ChunkClient>(worldObj->getChunkFromChunkCoords(blockPos.x >> 4, blockPos.z >> 4));
-	//if (pChunk && pChunk->m_posX == m_chunkPos.x && pChunk->m_posZ == m_chunkPos.y)
-	if (pChunk && (pChunk->m_posX != m_chunkPos.x || pChunk->m_posZ != m_chunkPos.y))
+	if (!pChunk)
+		return nullptr;
+
+	// Refresh when the backing chunk changes, and retry if visibility data was
+	// not ready on the previous frame (a null cache must not become permanent).
+	if (pChunk->m_posX != m_chunkPos.x || pChunk->m_posZ != m_chunkPos.y || !m_visibilityCache)
 	{
 		m_chunkPos = Vector2i(pChunk->m_posX, pChunk->m_posZ);
 		m_visibilityCache = pChunk->getSetVisibility(blockPos.y >> 4);
