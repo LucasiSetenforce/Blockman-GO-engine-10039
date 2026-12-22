@@ -216,7 +216,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         setContentView(root);
     }
 
-    private void showMainMenu(String username) {
+    private void showMainMenu(final String username) {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
