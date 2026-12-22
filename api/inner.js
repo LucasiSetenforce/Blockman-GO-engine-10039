@@ -20,8 +20,8 @@ module.exports = function handler(req, res) {
   }
   if (method === "GET" && /^user\/money\/\d+$/.test(path)) return send(res, 200, ok({ amount: 0 }));
   if (method === "GET" && path === "manor/level/config") return send(res, 200, ok({ levels: [], standalone: true }));
-  if (method === "GET" && path === "manor/charm") return send(res, 200, ok([]));
-  if (method === "GET" && path === "manor/potential") return send(res, 200, ok([]));
+  if (method === "GET" && path === "manor/charm") return send(res, 200, ok({ content: [] }));
+  if (method === "GET" && path === "manor/potential") return send(res, 200, ok({ content: [] }));
   if (method === "GET" && /^manor\/cost\/\d+$/.test(path)) return send(res, 200, ok({ value: 0 }));
   if (method === "GET" && /^manor\/find\/\d+$/.test(path)) return send(res, 200, ok({ exists: false, manorId: "" }));
   if (method === "GET" && /^manor\/receive\/\d+$/.test(path)) return send(res, 200, ok({ exists: false, items: [] }));
