@@ -5,7 +5,6 @@ import android.util.Log;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.nio.charset.StandardCharsets;
 
 /**
  * Minimal synchronous startup breadcrumbs for diagnosing native crashes.
@@ -27,15 +26,19 @@ public final class StartupTrace {
         Log.e(TAG, stage);
         if (appContext == null) return;
         append(new File(appContext.getFilesDir(), "startup-trace.txt"), line);
-        File external = appContext.getExternalFilesDir(null);
-        if (external != null) append(new File(external, "startup-trace.txt"), line);
+        try {
+            File external = appContext.getExternalFilesDir(null);
+            if (external != null) append(new File(external, "startup-trace.txt"), line);
+        } catch (Throwable error) {
+            Log.e(TAG, "Could not resolve app-specific external storage", error);
+        }
     }
 
     private static void append(File file, String line) {
         FileOutputStream out = null;
         try {
             out = new FileOutputStream(file, true);
-            out.write(line.getBytes(StandardCharsets.UTF_8));
+            out.write(line.getBytes("UTF-8"));
             out.flush();
             out.getFD().sync();
         } catch (Throwable error) {

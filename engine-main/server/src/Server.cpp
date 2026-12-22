@@ -950,5 +950,12 @@ void Server::setServerInfo(std::string serverInfo)
 
  String Server::getDataServerUrl()
 {
-        return m_config.blockymodsRewardAddr.c_str();
+        // Standalone builds use the project's Vercel InnerAPI when no explicit
+        // reward/data URL is supplied by the native server configuration.
+        // The Vercel rewrite maps /charmingtown/api/v1/inner/* to its function.
+        if (m_config.blockymodsRewardAddr.length() > 0)
+        {
+                return m_config.blockymodsRewardAddr.c_str();
+        }
+        return "https://blockman-go-engine-10039-git-diagnostic-dcffe0-blockman-creator.vercel.app";
 }

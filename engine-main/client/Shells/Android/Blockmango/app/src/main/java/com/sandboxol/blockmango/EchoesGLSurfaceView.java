@@ -46,10 +46,14 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
     // Set to false to restore the original matchmaking-based flow (which
     // requires the external sandboxol dispatch + auth services).
     // -------------------------------------------------------------------------
-    // Diagnostic build: bypass the in-process native server to isolate startup crashes.
-    // This restores the legacy remote matchmaking path; it is not the final gameplay fix.
-    private static final boolean LOCAL_MODE = false;
+    // This project is intentionally standalone: the phone runs the client AND server.
+    // Keep local mode enabled so startup never falls back to external matchmaking.
+    private static final boolean LOCAL_MODE = true;
     private static final int LOCAL_SERVER_PORT = 19130;
+    // Fail-fast placeholder for native InnerAPI calls in standalone mode.
+    // The local game server is UDP/RakNet; it does not implement this HTTP API.
+    // Keep requests off the legacy production backend until a compatible local API exists.
+    private static final String LOCAL_API_STUB_URL = "http://127.0.0.1:1";
 
     // How long to wait for the in-process server to finish booting (engine
     // init + block registry + spawn chunk worldgen) before connecting anyway
@@ -453,7 +457,10 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
                     if (!checkOpenGL()){
                         return;
                     }
-                    EchoesGLSurfaceView.this.mEchoesRenderer.handleNativeSetUserInfo(BuildConfig.MINI_GAME_SERVER_URL, UserInfo.newInstance().token, 0);
+                    EchoesGLSurfaceView.this.mEchoesRenderer.handleNativeSetUserInfo(
+                            LOCAL_MODE ? LOCAL_API_STUB_URL : BuildConfig.MINI_GAME_SERVER_URL,
+                            LOCAL_MODE ? "local-token" : UserInfo.newInstance().token,
+                            0);
                     EchoesGLSurfaceView.this.mEchoesRenderer.handleInitGame(
                             getResources().getDisplayMetrics().density,
                             dispatch.name,
@@ -502,7 +509,10 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
                     msg.what = EchoesHandler.HANDLER_RESET_START;
                     mMainHandler.sendMessage(msg);
                     EchoesGLSurfaceView.this.mEchoesRenderer.handleOnDestroy();
-                    EchoesGLSurfaceView.this.mEchoesRenderer.handleNativeSetUserInfo(BuildConfig.MINI_GAME_SERVER_URL, UserInfo.newInstance().token, 0);
+                    EchoesGLSurfaceView.this.mEchoesRenderer.handleNativeSetUserInfo(
+                            LOCAL_MODE ? LOCAL_API_STUB_URL : BuildConfig.MINI_GAME_SERVER_URL,
+                            LOCAL_MODE ? "local-token" : UserInfo.newInstance().token,
+                            0);
                     EchoesGLSurfaceView.this.mEchoesRenderer.handleInitGame(
                             getResources().getDisplayMetrics().density,
                             dispatch.name,

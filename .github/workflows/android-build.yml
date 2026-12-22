@@ -1,11 +1,9 @@
 # Blockman-GO-engine-10039 — Android build workflow
 #
-# IMPORTANT: This workflow runs ONLY on manual dispatch (workflow_dispatch).
-# It does NOT trigger on push, PR, schedule, or any other event. This is
-# intentional — the user has limited GitHub Actions storage quota (0.5 GB)
-# and cannot afford a build per push.
-#
-# To run: GitHub → Actions tab → "Android Build (Manual)" → Run workflow.
+# IMPORTANT: Manual dispatch remains available. A push-trigger is enabled ONLY
+# for diagnostic/trace-viewer-ui so the diagnostic APK can be built without
+# requiring the user to operate GitHub Actions. Other branches do not build.
+# Manual builds still use the workflow_dispatch inputs.
 #
 # Caching strategy (to keep rebuilds fast AND keep storage clean):
 #   1. NDK r17c cache — stable key "ndk-r17c-v1". The NDK is ~1.2 GB
@@ -27,6 +25,9 @@
 name: Android Build (Manual)
 
 on:
+  push:
+    branches:
+      - diagnostic/trace-viewer-ui
   workflow_dispatch:
     inputs:
       build_type:
@@ -71,7 +72,7 @@ jobs:
     env:
       NDK_VERSION: r17c
       ABI: ${{ github.event.inputs.abi || 'arm64-v8a' }}
-      BUILD_TYPE: ${{ github.event.inputs.build_type || 'Debug' }}
+      BUILD_TYPE: ${{ github.event.inputs.build_type || 'Release' }}
       # ccache config: 500 MB cap (enough for the whole project), use
       # compiler_hash for uniqueness, compress storage.
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -464,7 +465,7 @@ jobs:
           set -o pipefail
           # Use the extracted Gradle directly (bypasses the broken wrapper).
           export PATH=/home/runner/gradle-4.10.2/bin:$PATH
-          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee apk-build.log
+          gradle assemble${BUILD_TYPE} --no-daemon --stacktrace 2>&1 | tee apk-build.log
           echo "=== APK artifacts ==="
           find . -name "*.apk" -type f
 
