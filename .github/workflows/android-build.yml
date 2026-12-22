@@ -27,6 +27,7 @@ name: Android Build (Manual)
 on:
   push:
     branches:
+      - main
       - diagnostic/trace-viewer-ui
   workflow_dispatch:
     inputs:
