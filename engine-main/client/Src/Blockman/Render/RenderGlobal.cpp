@@ -594,14 +594,10 @@ void RenderGlobal::setupTerrain(float rdt)
 				pDetectSection != NULL && pDetectSection->setFrameIndex(frameIndex) &&
 				m_mainCamera->getFrustum().intersect(pDetectSection->rendererBoundingBox))
 			{
-				if (info.m_counter > 1)
-				{
-					if (!m_rasterizer->TestAABBVisible(sectionID))
-					{
-						renderersRasterCullCnt++;
-						continue;
-					}
-				}
+				// Conservative chunk visibility: the software rasterizer can produce
+				// false occlusion results on mobile, hiding otherwise visible sections.
+				// Keep frustum + section-visibility checks, but do not drop chunks solely
+				// because the rasterizer reports them as occluded.
 
 				LocalRenderInfo detect(pDetectSection, facingIter, info.m_counter + 1);
 				detect.setDirection(info.m_setFacing, facingIter);
