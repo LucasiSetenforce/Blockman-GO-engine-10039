@@ -957,5 +957,5 @@ void Server::setServerInfo(std::string serverInfo)
         {
                 return m_config.blockymodsRewardAddr.c_str();
         }
-        return "https://blockman-go-engine-10039.vercel.app";
+        return "https://blockman-go-engine-10039-git-diagnostic-dcffe0-blockman-creator.vercel.app";
 }
