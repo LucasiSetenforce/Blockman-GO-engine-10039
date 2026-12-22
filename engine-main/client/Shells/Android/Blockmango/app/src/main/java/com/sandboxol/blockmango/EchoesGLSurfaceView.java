@@ -436,9 +436,22 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
 
     public void resetGame() {
         if (LOCAL_MODE) {
-            // Local mode: no need to call the matchmaking service to reset.
-            // Just re-init the game with the same local dispatch.
-            initGame(rootPath, configPath, mapPath, width, height);
+            // Reset must destroy the existing native client before initGame().
+            // CGame::InitGame() is intentionally idempotent while m_bInited is
+            // true, so calling initGame() directly leaves the old world/HUD alive.
+            // Run teardown on the GL thread, then reuse the normal local startup
+            // path (the in-process server remains alive and keeps its world).
+            queueEvent(new Runnable() {
+                @Override
+                public void run() {
+                    Log.i("EchoesGLSurfaceView", "LOCAL_MODE: resetting native client");
+                    if (mEchoesRenderer != null) {
+                        mEchoesRenderer.setInitOK(false);
+                        mEchoesRenderer.handleOnDestroy();
+                    }
+                    initGame(rootPath, configPath, mapPath, width, height);
+                }
+            });
         } else {
             new ResetMiniGameTask(this).executeOnExecutor(AsyncTask.SERIAL_EXECUTOR);
         }
