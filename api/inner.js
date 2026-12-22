@@ -32,7 +32,7 @@ module.exports = function handler(req, res) {
   if (method === "GET" && /^plough\/[^/]+$/.test(path)) return send(res, 200, ok([]));
   if (method === "GET" && /^manor\/backpack\/[^/]+$/.test(path)) return send(res, 200, ok({}));
   if (method === "GET" && /^block\/[^/]+$/.test(path)) return send(res, 200, ok({}));
-  if (method === "GET" && /^message\/\d+$/.test(path)) return send(res, 200, ok({ records: [], list: [], total: 0 }));
+  if (method === "GET" && /^message\/\d+$/.test(path)) return send(res, 200, ok({ content: [], number: 0 }));
 
   if (method === "POST") {
     const knownMutations = new Set([
