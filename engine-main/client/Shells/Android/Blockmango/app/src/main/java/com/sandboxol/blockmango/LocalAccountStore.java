@@ -147,6 +147,6 @@ public final class LocalAccountStore {
 
     private static void clear(char[] password) {
         if (password == null) return;
-        for (int i = 0; i < password.length; i++) password[i] = '\\0';
+        for (int i = 0; i < password.length; i++) password[i] = '\0';
     }
 }
