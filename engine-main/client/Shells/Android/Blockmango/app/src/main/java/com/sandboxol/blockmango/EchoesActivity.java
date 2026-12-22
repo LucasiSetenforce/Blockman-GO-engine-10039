@@ -110,8 +110,10 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         StartupTrace.attach(this);
         StartupTrace.mark("activity-onCreate-after-super");
 
-        // Standalone builds use a device-local SQLite account before entering the main menu.
-        showAuthScreen();
+        // Launch the native client directly. The prototype local-account screen
+        // prevented startup from ever reaching the renderer/world initialization.
+        StartupTrace.mark("prototype-auth-bypassed-enter-native-game");
+        startGameInitialization();
     }
 
     private void showAuthScreen() {
