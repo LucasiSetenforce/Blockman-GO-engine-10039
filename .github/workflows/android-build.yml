@@ -72,7 +72,7 @@ jobs:
     env:
       NDK_VERSION: r17c
       ABI: ${{ github.event.inputs.abi || 'arm64-v8a' }}
-      BUILD_TYPE: ${{ github.event.inputs.build_type || 'Debug' }}
+      BUILD_TYPE: ${{ github.event.inputs.build_type || 'Release' }}
       # ccache config: 500 MB cap (enough for the whole project), use
       # compiler_hash for uniqueness, compress storage.
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -446,7 +446,7 @@ jobs:
           set -o pipefail
           # Use the extracted Gradle directly (bypasses the broken wrapper).
           export PATH=/home/runner/gradle-4.10.2/bin:$PATH
-          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee apk-build.log
+          gradle assemble${BUILD_TYPE} --no-daemon --stacktrace 2>&1 | tee apk-build.log
           echo "=== APK artifacts ==="
           find . -name "*.apk" -type f
 
