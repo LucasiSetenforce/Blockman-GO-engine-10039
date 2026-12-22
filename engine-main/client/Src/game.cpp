@@ -215,8 +215,17 @@ namespace GameClient
 #if LORD_PLATFORM == LORD_PLATFORM_WINDOWS
 		WorldName = mapName;
 #else
-		std::string mapNameStr(mapName);
-		WorldName = (mapNameStr + "/" + mapNameReal).c_str();
+		// Standalone worlds have no downloadable map archive. Do not turn
+		// the local world id into "local/" when mapUrl is empty.
+		if (mapUrl == nullptr || mapUrl[0] == '\0')
+		{
+			WorldName = mapName;
+		}
+		else
+		{
+			std::string mapNameStr(mapName);
+			WorldName = (mapNameStr + "/" + mapNameReal).c_str();
+		}
 #endif
 
 		if (m_bInited)
