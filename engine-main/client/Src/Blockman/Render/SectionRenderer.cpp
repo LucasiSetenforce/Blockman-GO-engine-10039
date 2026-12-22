@@ -198,11 +198,42 @@ bool SectionRenderer::updateRenderer()
 
 		if (test.isEmpty)
 		{
+			// An empty section must replace its previous mesh, not leave stale
+			// geometry or tile entities visible after blocks were removed.
+			for (auto it : m_entities_section)
+				m_entities_world.erase(it);
+			m_entities_section.clear();
+
+			releaseRenderalbes();
+			for (TessRenderableLst::iterator it = logic_tessLst.begin(); it != logic_tessLst.end(); ++it)
+				TessManager::Instance()->destroyTessRenderable(*it);
+			logic_tessLst.clear();
+
+			renderBlockCnt = 0;
+			bytesDrawn = 0;
+			if (m_rasterizerMesh)
+				m_rasterizerMesh->clean();
+			needsUpdate = false;
+			isInitialized = true;
 			nResult = true;
 			break;
 		}
 
+		// reSetSection can return false while neighbour visibility data is
+		// still being prepared. Do not build from partially initialized data.
+		if (!retReSet)
+			break;
+
 		ChunkPtr pChunk = worldObj->getChunkFromBlockCoords(blockPos.x, blockPos.z);
+		if (!pChunk)
+		{
+			// Chunk service may unload/reload a chunk between the readiness test
+			// and this lookup. Retry on the next update instead of dereferencing null.
+			m_chunkPos = Vector2i::INVALID;
+			m_visibilityCache = NULL;
+			needsUpdate = true;
+			break;
+		}
 		if (!pChunk->m_isPrepared || pChunk->gapLightingUpdated() || pChunk->needRebuildAll())
 		{
 			Blockman::Instance()->m_lightTransferTrhead->addTask(pChunk);
