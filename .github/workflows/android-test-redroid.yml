@@ -29,7 +29,9 @@
 name: Redroid APK Test (arm64)
 
 on:
-  push:
+  workflow_run:
+    workflows: ["Android Build (Manual)"]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
@@ -48,6 +50,7 @@ permissions:
 
 jobs:
   redroid-test:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     name: Install + launch APK on Redroid (arm64 Android 12)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
@@ -69,16 +72,21 @@ jobs:
       # Get the APK: newest non-expired "blockman-go-apk" artifact from
       # any successful run of the manual build workflow.
       # ----------------------------------------------------------------
-      - name: Find latest successful APK build
+      - name: Select successful Android build
         id: apk-build
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          BUILD_RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
-          RUN_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
-            --jq '.artifacts[] | select(.name == "blockman-go-apk" and .expired == false and .workflow_run.conclusion == "success") | .workflow_run.id' | head -1 || true)
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            RUN_ID="$BUILD_RUN_ID"
+          else
+            RUN_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/android-build.yml/runs?status=success&branch=main&per_page=20" --jq '.workflow_runs[0].id // empty')
+          fi
           if [ -z "${RUN_ID:-}" ]; then
-            echo "::error::No successful Android build with a non-expired APK artifact exists."
+            echo "::error::No successful Android build run is available."
             exit 1
           fi
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
