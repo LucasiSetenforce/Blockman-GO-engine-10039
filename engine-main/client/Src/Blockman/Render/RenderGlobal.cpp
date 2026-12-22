@@ -518,10 +518,14 @@ void RenderGlobal::setupTerrain(float rdt)
 	renderersRasterCullCnt = 0;
 	m_mainCamera = SceneManager::Instance()->getMainCamera();
 
-	// rasterizer
+	// Software rasterization is currently used only by the optional debug
+	// overlays. Runtime occlusion culling is intentionally disabled because it
+	// can falsely hide visible chunks on mobile.
+#if defined(SHOW_RASTERIZER_RENDER) || defined(SHOW_RASTERIZER_MAP)
 	m_rasterizer->ClearBuffer();
 	m_rasterizer->SetViewProject(m_mainCamera->getViewProjMatrix());
 	m_rasterizer->SetNearFar(m_mainCamera->getNearClip(), m_mainCamera->getFarClip());
+#endif
 
 	markRenderersForNewPositionIfUpdated();
 	EntityLivingBase* viewer = bm->renderViewEntity;
@@ -565,16 +569,18 @@ void RenderGlobal::setupTerrain(float rdt)
 		sectionRenderersToRender.push_back(pSectionRender);
 		SetVisibility* pSetVisibility = pSectionRender->getSectionVisibility();
 		
+#if defined(SHOW_RASTERIZER_RENDER) || defined(SHOW_RASTERIZER_MAP)
 		if (info.m_counter <= 3)
 		{
 			m_rasterizer->PerformRaterization(pSectionRender->blockPos / 16);
 
 #ifdef SHOW_RASTERIZER_RENDER
 			RasterizerRenderable* showRaster = pSectionRender->getRasterRenderable();
-			if(showRaster)
+			if (showRaster)
 				TessManager::Instance()->addRasterizerRenderable(showRaster);
 #endif
 		}
+#endif
 
 		if (!pSetVisibility)
 		{
