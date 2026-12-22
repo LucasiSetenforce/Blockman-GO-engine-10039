@@ -42,7 +42,7 @@ Target branch: `diagnostic/trace-viewer-ui`
 
 ### 5. Maps
 - The repo contains world-generation and world/chunk source code, but no dedicated checked-in map-pack directory was found.
-- First identify the engine's actual map/world loading contract and supported map format. Then add user-owned/imported map data in the documented runtime location and wire it to local server startup.
+- Region storage uses Anvil-style \`.mca\` files, but that alone does not prove a full map pack is directly compatible. Trace the server's world setup to find the runtime region directory and required world metadata. Then add user-owned/imported map data in that location and wire it to local server startup.
 - A map import must include any required metadata, chunks/region files, resource packs, spawn configuration, and game-mode settings expected by this engine. Do not guess the format from the word “map”.
 
 ## Acceptance checklist
