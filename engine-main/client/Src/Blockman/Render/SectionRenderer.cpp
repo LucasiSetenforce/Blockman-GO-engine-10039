@@ -455,16 +455,22 @@ bool SectionRenderer::updateSkyLight()
 
 SetVisibility* SectionRenderer::getSectionVisibility()
 {
-	if (m_visibilityCache)
-		return m_visibilityCache;
-
+	// Resolve the current chunk before returning a cached raw pointer: the
+	// chunk may have been unloaded/replaced since the previous frame.
 	if (!worldObj->chunkExists(blockPos.x >> 4, blockPos.z >> 4))
 	{
-		return m_visibilityCache;
+		m_chunkPos = Vector2i::INVALID;
+		m_visibilityCache = nullptr;
+		return nullptr;
 	}
+
 	auto pChunk = std::static_pointer_cast<ChunkClient>(worldObj->getChunkFromChunkCoords(blockPos.x >> 4, blockPos.z >> 4));
 	if (!pChunk)
+	{
+		m_chunkPos = Vector2i::INVALID;
+		m_visibilityCache = nullptr;
 		return nullptr;
+	}
 
 	// Refresh when the backing chunk changes, and retry if visibility data was
 	// not ready on the previous frame (a null cache must not become permanent).
