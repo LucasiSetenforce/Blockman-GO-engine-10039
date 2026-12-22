@@ -74,7 +74,7 @@ Full per-folder breakdown: [`docs/PROJECT_STRUCTURE.md`](docs/PROJECT_STRUCTURE.
 
 This repository targets:
 
-- **Android client** (`libBlockMan.so`): `arm64-v8a` (current CI target; Release APK built and verified on 2026-12-22). The older `gnustl` toolchain is retained for now; a `c++_shared` migration remains future build-system work, not a prerequisite for this tested ARM64 build.
+- **Android client** (`libBlockMan.so`): `arm64-v8a` (current CI target; Release APK built and verified on 2026-12-22). The older `gnustl` toolchain is retained for now; a `c++_shared` migration remains future build-system work, not a prerequisite for this tested ARM64 build. All Android `Application.mk` files across the client, engine, logic, libraries, dependencies, and clothes modules now default to `APP_ABI := arm64-v8a`.
 - **Android server** (`libGameServer.so`): built for the same ABI as the client; runs in-process on the phone.
 - **Win32 client** ("WinShell-Blockman", `WinShell.exe`): kept as a parallel development target. Same `CGame` API; only the `SoundEngine` + `ShellInterface` differ. Built via `engine-main/client/Shells/Win32/WinShell.sln` (VS 2017+ toolset v143).
 - **Win32 server** (`GameServer.exe`): same source as Android/Linux server, built via `engine-main/server/WinServer.sln`.
