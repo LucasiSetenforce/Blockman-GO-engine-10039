@@ -204,7 +204,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
                 if (result.success) {
                     status.setText("Account created. Welcome, " + result.username + "!");
                     StartupTrace.mark("local-account-register-success");
-                    showDiagnosticScreen();
+                    showMainMenu(result.username);
                 } else {
                     status.setText(result.message);
                 }
