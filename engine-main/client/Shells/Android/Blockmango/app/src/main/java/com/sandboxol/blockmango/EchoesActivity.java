@@ -17,8 +17,10 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.text.InputType;
 import android.graphics.Color;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -114,10 +116,104 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         StartupTrace.attach(this);
         StartupTrace.mark("activity-onCreate-after-super");
 
-        // Diagnostic builds deliberately show the last startup trace before
-        // loading any native libraries. If the game crashes after Start Game,
-        // the next launch can display the exact last completed startup stage.
-        showDiagnosticScreen();
+        // Standalone builds use a device-local SQLite account before entering diagnostics/gameplay.
+        showAuthScreen();
+    }
+
+    private void showAuthScreen() {
+        final LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(28, 22, 28, 22);
+        root.setBackgroundColor(Color.rgb(18, 18, 22));
+
+        TextView title = new TextView(this);
+        title.setText("BLOCKMAN GO — STANDALONE");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(23);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView subtitle = new TextView(this);
+        subtitle.setText("Local account • stored only on this device");
+        subtitle.setTextColor(Color.LTGRAY);
+        subtitle.setGravity(Gravity.CENTER);
+        subtitle.setPadding(0, 8, 0, 20);
+        root.addView(subtitle, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final EditText username = new EditText(this);
+        username.setSingleLine(true);
+        username.setHint("Username (3–24 letters, numbers, _)");
+        username.setTextColor(Color.WHITE);
+        username.setHintTextColor(Color.GRAY);
+        username.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        root.addView(username, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final EditText password = new EditText(this);
+        password.setSingleLine(true);
+        password.setHint("Password (8+ characters)");
+        password.setTextColor(Color.WHITE);
+        password.setHintTextColor(Color.GRAY);
+        password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        root.addView(password, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView note = new TextView(this);
+        note.setText("This is a local profile, not an online account. It does not sync to other devices.");
+        note.setTextColor(Color.LTGRAY);
+        note.setTextSize(12);
+        note.setPadding(0, 10, 0, 14);
+        root.addView(note, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final TextView status = new TextView(this);
+        status.setTextColor(Color.rgb(255, 190, 110));
+        status.setPadding(0, 4, 0, 8);
+        root.addView(status, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Button loginButton = new Button(this);
+        loginButton.setText("LOG IN");
+        loginButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                char[] secret = password.getText().toString().toCharArray();
+                LocalAccountStore.Result result = LocalAccountStore.login(
+                        EchoesActivity.this, username.getText().toString(), secret);
+                if (result.success) {
+                    status.setText("Welcome back, " + result.username + "!");
+                    StartupTrace.mark("local-account-login-success");
+                    showDiagnosticScreen();
+                } else {
+                    status.setText(result.message);
+                }
+            }
+        });
+        root.addView(loginButton, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Button registerButton = new Button(this);
+        registerButton.setText("CREATE ACCOUNT");
+        registerButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                char[] secret = password.getText().toString().toCharArray();
+                LocalAccountStore.Result result = LocalAccountStore.register(
+                        EchoesActivity.this, username.getText().toString(), secret);
+                if (result.success) {
+                    status.setText("Account created. Welcome, " + result.username + "!");
+                    StartupTrace.mark("local-account-register-success");
+                    showDiagnosticScreen();
+                } else {
+                    status.setText(result.message);
+                }
+            }
+        });
+        root.addView(registerButton, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        setContentView(root);
     }
 
     private void showDiagnosticScreen() {
