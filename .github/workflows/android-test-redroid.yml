@@ -69,23 +69,35 @@ jobs:
       # Get the APK: newest non-expired "blockman-go-apk" artifact from
       # any successful run of the manual build workflow.
       # ----------------------------------------------------------------
-      - name: Download latest APK artifact
+      - name: Find latest successful APK build
+        id: apk-build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ART_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=blockman-go-apk&per_page=20" \
-                     --jq '.artifacts[] | select(.expired == false) | .id' | head -1 || true)
-          if [ -z "${ART_ID:-}" ]; then
-            echo "::error::No 'blockman-go-apk' artifact found. Run the 'Android Build (Manual)' workflow first (armeabi-v7a)."
+          RUN_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.name == "blockman-go-apk" and .expired == false and .workflow_run.conclusion == "success") | .workflow_run.id' | head -1 || true)
+          if [ -z "${RUN_ID:-}" ]; then
+            echo "::error::No successful Android build with a non-expired APK artifact exists."
             exit 1
           fi
-          echo "Using artifact id: $ART_ID"
-          gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/${ART_ID}/zip" > apk.zip
-          mkdir -p apk && unzip -oq apk.zip -d apk
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "Using successful Android build run: $RUN_ID"
+
+      - name: Download APK artifact from successful build
+        uses: actions/download-artifact@v4
+        with:
+          name: blockman-go-apk
+          run-id: ${{ steps.apk-build.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: apk
+
+      - name: Locate APK
+        run: |
+          set -euo pipefail
           APK=$(find apk -name '*.apk' -type f | head -1)
           if [ -z "$APK" ]; then
-            echo "::error::Artifact contained no .apk"
+            echo "::error::Downloaded artifact contains no .apk"
             find apk -type f | head -20
             exit 1
           fi
