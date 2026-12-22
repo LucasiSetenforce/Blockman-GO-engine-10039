@@ -44,6 +44,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   redroid-test:
@@ -210,6 +211,10 @@ jobs:
         run: |
           set -uo pipefail
           mkdir -p shots
+          if ! command -v adb >/dev/null 2>&1; then
+            echo "ADB unavailable; Android setup failed before logs could be collected." > shots/collection-note.txt
+            exit 0
+          fi
           adb -s "$SER" logcat -d > shots/logcat-full.txt 2>/dev/null || true
           adb -s "$SER" logcat -d -b crash > shots/logcat-crash.txt 2>/dev/null || true
           # Full tombstones: logcat only prints a truncated backtrace (1 frame
@@ -225,7 +230,7 @@ jobs:
           grep -Ein "sandboxol|blockman|Echoes|ServerJni|GameServer|RakNet|Lord|Fatal|SIGSEGV|SIGABRT|tombstone|AndroidRuntime|backtrace|ANR in" \
             shots/logcat-full.txt > shots/app-log.txt 2>/dev/null || true
           wc -l shots/logcat-full.txt shots/app-log.txt || true
-          cat shots/process_log.txt || true
+          cat shots/process_log.txt 2>/dev/null || true
 
       - name: Verdict
         run: |
