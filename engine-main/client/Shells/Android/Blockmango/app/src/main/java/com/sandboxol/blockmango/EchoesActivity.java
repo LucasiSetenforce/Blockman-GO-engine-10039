@@ -185,7 +185,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
                 if (result.success) {
                     status.setText("Welcome back, " + result.username + "!");
                     StartupTrace.mark("local-account-login-success");
-                    showDiagnosticScreen();
+                    showMainMenu(result.username);
                 } else {
                     status.setText(result.message);
                 }
@@ -213,6 +213,115 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         root.addView(registerButton, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        setContentView(root);
+    }
+
+    private void showMainMenu(String username) {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(28, 22, 28, 22);
+        root.setBackgroundColor(Color.rgb(18, 18, 22));
+
+        TextView title = new TextView(this);
+        title.setText("BLOCKMAN GO");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(28);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView welcome = new TextView(this);
+        welcome.setText("Welcome, " + username + "  •  Standalone");
+        welcome.setTextColor(Color.LTGRAY);
+        welcome.setGravity(Gravity.CENTER);
+        welcome.setPadding(0, 8, 0, 22);
+        root.addView(welcome, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Button play = new Button(this);
+        play.setText("PLAY LOCAL WORLD");
+        play.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                StartupTrace.mark("main-menu-play-local-selected");
+                showDiagnosticScreen();
+            }
+        });
+        root.addView(play, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Button games = new Button(this);
+        games.setText("MINI GAMES");
+        games.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) { showMiniGamesScreen(username); }
+        });
+        root.addView(games, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView language = new TextView(this);
+        language.setText("Language: English (standalone UI)");
+        language.setTextColor(Color.LTGRAY);
+        language.setGravity(Gravity.CENTER);
+        language.setPadding(0, 18, 0, 0);
+        root.addView(language, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView info = new TextView(this);
+        info.setText("Local accounts and menu are prototype features. Online services and additional minigames are not connected yet.");
+        info.setTextColor(Color.GRAY);
+        info.setTextSize(12);
+        info.setGravity(Gravity.CENTER);
+        info.setPadding(0, 12, 0, 0);
+        root.addView(info, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        setContentView(root);
+    }
+
+    private void showMiniGamesScreen(final String username) {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(24, 20, 24, 20);
+        root.setBackgroundColor(Color.rgb(18, 18, 22));
+
+        TextView title = new TextView(this);
+        title.setText("MINI GAMES");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(24);
+        root.addView(title);
+
+        TextView description = new TextView(this);
+        description.setText("Choose a mode. Only Local World is currently wired to the in-process game engine.");
+        description.setTextColor(Color.LTGRAY);
+        description.setPadding(0, 8, 0, 16);
+        root.addView(description);
+
+        Button local = new Button(this);
+        local.setText("LOCAL WORLD — AVAILABLE");
+        local.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) { showDiagnosticScreen(); }
+        });
+        root.addView(local, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Button skyWars = new Button(this);
+        skyWars.setText("SKY WARS — NOT CONNECTED");
+        skyWars.setEnabled(false);
+        root.addView(skyWars, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Button bedWars = new Button(this);
+        bedWars.setText("BED WARS — NOT CONNECTED");
+        bedWars.setEnabled(false);
+        root.addView(bedWars, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Button back = new Button(this);
+        back.setText("BACK TO MENU");
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) { showMainMenu(username); }
+        });
+        root.addView(back, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(root);
     }
 
