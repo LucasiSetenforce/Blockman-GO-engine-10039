@@ -25,6 +25,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.sandboxol.blockmango.EchoesHelper.EchoesHelperListener;
@@ -73,24 +74,18 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     public String m_PhoneType;
 
     EchoesRenderer mRenderer;
+    private boolean mRegisterMode = false;
 
 
     public void toggleHideBar() {
-        if (getWindow() == null || getWindow().getDecorView() == null) {
-            return;
+        if (getWindow() == null || getWindow().getDecorView() == null) return;
+        // The reference login screen keeps Android's green status/navigation bars visible.
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+        if (Build.VERSION.SDK_INT >= 21) {
+            getWindow().setStatusBarColor(Color.rgb(43, 148, 112));
+            getWindow().setNavigationBarColor(Color.rgb(43, 148, 112));
         }
-
-        if (Build.VERSION.SDK_INT > 18) {
-            int newUiOptions = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    | View.SYSTEM_UI_FLAG_FULLSCREEN
-                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
-
-            getWindow().getDecorView().setSystemUiVisibility(newUiOptions);
-        }
-
     }
 
     // ===========================================================
@@ -150,166 +145,298 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         return view;
     }
 
-    private void showAuthScreen() {
+    private void showLoadingScreen() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
-        root.setPadding(dp(24), dp(20), dp(24), dp(20));
-        root.setBackgroundColor(Color.rgb(239, 247, 244));
+        root.setBackgroundColor(Color.rgb(255, 232, 190));
 
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(24), dp(22), dp(24), dp(22));
-        card.setBackground(roundedBackground(Color.WHITE, Color.rgb(215, 230, 222)));
-        card.setElevation(dp(4));
-        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
-                Math.min(getResources().getDisplayMetrics().widthPixels - dp(48), dp(520)),
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        card.setLayoutParams(cardParams);
+        ImageView splash = new ImageView(this);
+        splash.setImageResource(R.drawable.loading);
+        splash.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        root.addView(splash, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        TextView title = makeHeading("BLOCKMAN GO", 28);
+        TextView title = new TextView(this);
+        title.setText("BlockMan GO");
+        title.setTextColor(Color.rgb(75, 55, 24));
+        title.setTextSize(27);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
-        card.addView(title, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        title.setPadding(dp(16), dp(12), dp(16), dp(4));
+        root.addView(title);
 
-        TextView subtitle = new TextView(this);
-        subtitle.setText("Sign in to your local profile");
-        subtitle.setTextColor(Color.rgb(91, 112, 101));
-        subtitle.setTextSize(14);
-        subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(0, dp(6), 0, dp(20));
-        card.addView(subtitle);
+        TextView message = new TextView(this);
+        message.setText("Loading resources...");
+        message.setTextColor(Color.rgb(153, 119, 68));
+        message.setTextSize(15);
+        message.setGravity(Gravity.CENTER);
+        root.addView(message);
+
+        android.widget.ProgressBar progress = new android.widget.ProgressBar(this);
+        progress.setIndeterminate(true);
+        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(dp(54), dp(54));
+        progressParams.topMargin = dp(14);
+        progressParams.bottomMargin = dp(26);
+        root.addView(progress, progressParams);
+
+        setContentView(root);
+        new Handler().postDelayed(new Runnable() {
+            @Override public void run() {
+                if (!isFinishing()) {
+                    StartupTrace.mark("startup-loading-screen-complete");
+                    showAuthScreen();
+                }
+            }
+        }, 1400);
+    }
+
+    private void showAuthScreen() {
+        final int cream = Color.rgb(255, 232, 190);
+        final int green = Color.rgb(30, 196, 96);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(cream);
+
+        ImageView hero = new ImageView(this);
+        hero.setImageResource(R.drawable.loading);
+        hero.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        page.addView(hero, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(245)));
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(28), dp(22), dp(28), dp(26));
+        panel.setBackground(roundedBackground(cream, Color.TRANSPARENT));
+
+        TextView heading = new TextView(this);
+        heading.setText(mRegisterMode ? "Register" : "Log in");
+        heading.setTextColor(Color.rgb(37, 91, 61));
+        heading.setTextSize(25);
+        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        heading.setGravity(Gravity.CENTER);
+        heading.setPadding(0, 0, 0, dp(18));
+        panel.addView(heading);
+
+        TextView userLabel = new TextView(this);
+        userLabel.setText("Please enter your username/ID");
+        userLabel.setTextColor(Color.rgb(174, 139, 84));
+        userLabel.setTextSize(14);
+        panel.addView(userLabel);
 
         final EditText username = new EditText(this);
         username.setSingleLine(true);
-        username.setHint("Username (3–24 letters, numbers, _)");
-        username.setTextColor(Color.rgb(35, 55, 45));
-        username.setHintTextColor(Color.rgb(135, 151, 142));
+        username.setHint("Username / ID");
+        username.setTextColor(Color.rgb(100, 72, 34));
+        username.setHintTextColor(Color.rgb(174, 139, 84));
+        username.setTextSize(17);
         username.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         username.setPadding(dp(14), dp(8), dp(14), dp(8));
-        username.setBackground(roundedBackground(Color.rgb(248, 251, 249), Color.rgb(215, 230, 222)));
-        card.addView(username, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        username.setBackground(roundedBackground(Color.rgb(255, 237, 204), Color.rgb(177, 146, 97)));
+        panel.addView(username, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(54)));
+
+        TextView passwordLabel = new TextView(this);
+        passwordLabel.setText("Password");
+        passwordLabel.setTextColor(Color.rgb(0, 112, 82));
+        passwordLabel.setTextSize(15);
+        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        labelParams.topMargin = dp(14);
+        panel.addView(passwordLabel, labelParams);
 
         final EditText password = new EditText(this);
         password.setSingleLine(true);
-        password.setHint("Password (8+ characters)");
-        password.setTextColor(Color.rgb(35, 55, 45));
-        password.setHintTextColor(Color.rgb(135, 151, 142));
+        password.setHint("Password");
+        password.setTextColor(Color.rgb(100, 72, 34));
+        password.setHintTextColor(Color.rgb(174, 139, 84));
+        password.setTextSize(17);
         password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         password.setPadding(dp(14), dp(8), dp(14), dp(8));
-        password.setBackground(roundedBackground(Color.rgb(248, 251, 249), Color.rgb(215, 230, 222)));
-        LinearLayout.LayoutParams passwordParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        passwordParams.topMargin = dp(10);
-        card.addView(password, passwordParams);
+        password.setBackground(roundedBackground(Color.rgb(255, 237, 204), Color.rgb(64, 190, 125)));
+        panel.addView(password, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
 
-        TextView note = new TextView(this);
-        note.setText("Standalone build: this profile stays on this device and is not an online Blockman GO account.");
-        note.setTextColor(Color.rgb(104, 123, 112));
-        note.setTextSize(12);
-        note.setPadding(0, dp(12), 0, dp(8));
-        card.addView(note);
+        final EditText confirmPassword = new EditText(this);
+        if (mRegisterMode) {
+            confirmPassword.setSingleLine(true);
+            confirmPassword.setHint("Confirm password");
+            confirmPassword.setTextColor(Color.rgb(100, 72, 34));
+            confirmPassword.setHintTextColor(Color.rgb(174, 139, 84));
+            confirmPassword.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            confirmPassword.setPadding(dp(14), dp(8), dp(14), dp(8));
+            confirmPassword.setBackground(roundedBackground(Color.rgb(255, 237, 204), Color.rgb(177, 146, 97)));
+            LinearLayout.LayoutParams confirmParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(54));
+            confirmParams.topMargin = dp(10);
+            panel.addView(confirmPassword, confirmParams);
+        }
 
         final TextView status = new TextView(this);
-        status.setTextColor(Color.rgb(178, 91, 32));
-        status.setPadding(0, dp(4), 0, dp(8));
-        card.addView(status);
+        status.setTextColor(Color.rgb(178, 76, 35));
+        status.setTextSize(13);
+        status.setPadding(0, dp(8), 0, dp(2));
+        panel.addView(status);
 
-        Button loginButton = new Button(this);
-        loginButton.setText("Log in");
-        styleActionButton(loginButton);
-        loginButton.setOnClickListener(new View.OnClickListener() {
+        Button primary = new Button(this);
+        primary.setText(mRegisterMode ? "Create account" : "Log in");
+        styleActionButton(primary);
+        primary.setTextSize(18);
+        primary.setBackground(roundedBackground(green, Color.TRANSPARENT));
+        LinearLayout.LayoutParams primaryParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(58));
+        primaryParams.topMargin = dp(16);
+        panel.addView(primary, primaryParams);
+        primary.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View view) {
                 char[] secret = password.getText().toString().toCharArray();
-                LocalAccountStore.Result result = LocalAccountStore.login(
-                        EchoesActivity.this, username.getText().toString(), secret);
+                LocalAccountStore.Result result;
+                if (mRegisterMode) {
+                    if (!password.getText().toString().equals(confirmPassword.getText().toString())) {
+                        status.setText("Passwords do not match.");
+                        return;
+                    }
+                    result = LocalAccountStore.register(EchoesActivity.this,
+                            username.getText().toString(), secret);
+                } else {
+                    result = LocalAccountStore.login(EchoesActivity.this,
+                            username.getText().toString(), secret);
+                }
                 if (result.success) {
-                    status.setText("Welcome back, " + result.username + "!");
-                    StartupTrace.mark("local-account-login-success");
+                    StartupTrace.mark(mRegisterMode ? "local-account-register-success" : "local-account-login-success");
                     showMainMenu(result.username);
                 } else {
                     status.setText(result.message);
                 }
             }
         });
-        card.addView(loginButton, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        Button registerButton = new Button(this);
-        registerButton.setText("Create local profile");
-        registerButton.setAllCaps(false);
-        registerButton.setTextColor(Color.rgb(38, 132, 79));
-        registerButton.setBackground(roundedBackground(Color.rgb(231, 245, 236), Color.rgb(197, 224, 206)));
-        registerButton.setOnClickListener(new View.OnClickListener() {
+        LinearLayout links = new LinearLayout(this);
+        links.setOrientation(LinearLayout.HORIZONTAL);
+        links.setGravity(Gravity.CENTER_VERTICAL);
+        links.setPadding(0, dp(14), 0, dp(8));
+        TextView forgot = new TextView(this);
+        forgot.setText("Forgot password");
+        forgot.setTextColor(Color.rgb(30, 184, 116));
+        forgot.setTextSize(15);
+        forgot.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        links.addView(forgot, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        forgot.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View view) {
-                char[] secret = password.getText().toString().toCharArray();
-                LocalAccountStore.Result result = LocalAccountStore.register(
-                        EchoesActivity.this, username.getText().toString(), secret);
-                if (result.success) {
-                    status.setText("Profile created. Welcome, " + result.username + "!");
-                    StartupTrace.mark("local-account-register-success");
-                    showMainMenu(result.username);
-                } else {
-                    status.setText(result.message);
-                }
+                android.widget.Toast.makeText(EchoesActivity.this,
+                        "Password recovery is not available for local profiles.", android.widget.Toast.LENGTH_LONG).show();
             }
         });
-        LinearLayout.LayoutParams registerParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        registerParams.topMargin = dp(8);
-        card.addView(registerButton, registerParams);
-        root.addView(card);
-        setContentView(root);
+        TextView switchMode = new TextView(this);
+        switchMode.setText(mRegisterMode ? "Log in" : "Register");
+        switchMode.setTextColor(Color.rgb(30, 184, 116));
+        switchMode.setTextSize(15);
+        switchMode.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        links.addView(switchMode);
+        switchMode.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                mRegisterMode = !mRegisterMode;
+                showAuthScreen();
+            }
+        });
+        panel.addView(links);
+
+        TextView localNotice = new TextView(this);
+        localNotice.setText("Local profile only — online Blockman GO account services are not connected.");
+        localNotice.setTextColor(Color.rgb(153, 119, 68));
+        localNotice.setTextSize(11);
+        localNotice.setGravity(Gravity.CENTER);
+        localNotice.setPadding(0, dp(10), 0, dp(10));
+        panel.addView(localNotice);
+
+        scroll.addView(panel);
+        page.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        setContentView(page);
     }
 
     private void showMainMenu(final String username) {
+        final int cream = Color.rgb(255, 232, 190);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(28), dp(20), dp(28), dp(20));
-        root.setBackgroundColor(Color.rgb(239, 247, 244));
+        root.setBackgroundColor(cream);
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(dp(22), dp(16), dp(22), dp(16));
-        header.setBackground(roundedBackground(Color.rgb(32, 139, 79), Color.TRANSPARENT));
-
+        header.setPadding(dp(22), dp(20), dp(22), dp(18));
+        header.setBackgroundColor(Color.rgb(43, 148, 112));
         TextView title = new TextView(this);
-        title.setText("BLOCKMAN GO");
+        title.setText("BlockMan GO");
         title.setTextColor(Color.WHITE);
-        title.setTextSize(28);
+        title.setTextSize(27);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         header.addView(title);
-
         TextView welcome = new TextView(this);
-        welcome.setText("Welcome, " + username + "  •  Standalone");
-        welcome.setTextColor(Color.rgb(231, 247, 236));
+        welcome.setText("Welcome, " + username);
+        welcome.setTextColor(Color.WHITE);
         welcome.setTextSize(14);
         welcome.setPadding(0, dp(4), 0, 0);
         header.addView(welcome);
-        root.addView(header, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(header);
 
-        TextView section = makeHeading("Continue playing", 20);
-        section.setPadding(0, dp(20), 0, dp(10));
-        root.addView(section);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(18), dp(20), dp(22));
 
-        LinearLayout worldCard = new LinearLayout(this);
-        worldCard.setOrientation(LinearLayout.VERTICAL);
-        worldCard.setPadding(dp(20), dp(18), dp(20), dp(18));
-        worldCard.setBackground(roundedBackground(Color.WHITE, Color.rgb(215, 230, 222)));
-        worldCard.setElevation(dp(3));
+        TextView section = makeHeading("Minigames", 22);
+        content.addView(section);
+        TextView description = new TextView(this);
+        description.setText("Choose a game mode. Map packages will be connected after they are imported.");
+        description.setTextColor(Color.rgb(132, 101, 57));
+        description.setTextSize(13);
+        description.setPadding(0, dp(5), 0, dp(14));
+        content.addView(description);
 
-        TextView worldTitle = makeHeading("Local World", 22);
-        worldCard.addView(worldTitle);
+        String[] games = new String[] {"Bed Wars", "Sky Wars", "Egg Wars", "Free City RP"};
+        for (final String game : games) {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setPadding(dp(16), dp(13), dp(16), dp(13));
+            card.setBackground(roundedBackground(Color.rgb(255, 245, 222), Color.rgb(221, 193, 145)));
+            LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cardParams.bottomMargin = dp(10);
+            content.addView(card, cardParams);
+            TextView gameName = new TextView(this);
+            gameName.setText(game);
+            gameName.setTextColor(Color.rgb(101, 73, 35));
+            gameName.setTextSize(17);
+            gameName.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            card.addView(gameName, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView state = new TextView(this);
+            state.setText("Coming soon");
+            state.setTextColor(Color.rgb(30, 160, 96));
+            state.setTextSize(12);
+            card.addView(state);
+            card.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    android.widget.Toast.makeText(EchoesActivity.this,
+                            game + " needs its map/game package before it can launch.", android.widget.Toast.LENGTH_LONG).show();
+                }
+            });
+        }
 
-        TextView worldDescription = new TextView(this);
-        worldDescription.setText("Explore the generated 3D world running on this device.");
-        worldDescription.setTextColor(Color.rgb(91, 112, 101));
-        worldDescription.setTextSize(14);
-        worldDescription.setPadding(0, dp(6), 0, dp(16));
-        worldCard.addView(worldDescription);
-
+        LinearLayout localCard = new LinearLayout(this);
+        localCard.setOrientation(LinearLayout.VERTICAL);
+        localCard.setPadding(dp(16), dp(16), dp(16), dp(16));
+        localCard.setBackground(roundedBackground(Color.WHITE, Color.rgb(221, 193, 145)));
+        TextView localTitle = makeHeading("Local World (test)", 18);
+        localCard.addView(localTitle);
+        TextView localDescription = new TextView(this);
+        localDescription.setText("Launch the currently integrated native world.");
+        localDescription.setTextColor(Color.rgb(132, 101, 57));
+        localDescription.setTextSize(13);
+        localDescription.setPadding(0, dp(4), 0, dp(12));
+        localCard.addView(localDescription);
         Button play = new Button(this);
         play.setText("Play");
         styleActionButton(play);
@@ -319,19 +446,22 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
                 startGameInitialization();
             }
         });
-        worldCard.addView(play, new LinearLayout.LayoutParams(
+        localCard.addView(play, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        LinearLayout.LayoutParams worldCardParams = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams localParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        worldCardParams.topMargin = dp(2);
-        root.addView(worldCard, worldCardParams);
+        localParams.topMargin = dp(4);
+        content.addView(localCard, localParams);
 
-        TextView footer = new TextView(this);
-        footer.setText("Only the local world is connected in this build. Online games are not available.");
-        footer.setTextColor(Color.rgb(104, 123, 112));
-        footer.setTextSize(12);
-        footer.setPadding(0, dp(16), 0, 0);
-        root.addView(footer);
+        TextView note = new TextView(this);
+        note.setText("The minigame entries are UI placeholders until their map packages and gameplay configuration are imported.");
+        note.setTextColor(Color.rgb(153, 119, 68));
+        note.setTextSize(11);
+        note.setPadding(0, dp(14), 0, 0);
+        content.addView(note);
+        scroll.addView(content);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
     }
 
