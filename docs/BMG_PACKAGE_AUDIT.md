@@ -11,6 +11,6 @@ The supplied ZIP passed integrity validation and contains 21,589 entries.
 
 ARM64 libraries include `libBlockMan.so`, `libBlockManv2.so`, `libBlockManv3.so`, `libClothesPreview.so`, `libRongIMLib.so`, `libc++_shared.so`, `libfmod.so`, `libpush.so`, `libsqlite.so`, `libtencentloc.so`, `libtersafe2.so`, and `libtprt.so`.
 
-Use `tools/import-bmg-packages.ps1` from the repository root with the ZIP path. It copies assets to the Android app assets folder, Android resources to `res/`, and native libraries to `libs/`, excluding any path containing `discord`. It only copies locally; it does not commit or publish the extracted files.
+Run `tools/import-bmg-packages.ps1` from the repository root with the ZIP path. It copies assets to the Android app assets folder, native libraries to the configured `libs/` folder, and extracted Android `res/` into `app/src/main/bmg-import/res/` for selective review. The decoded Android resources are staged separately because merging them directly into the app can create duplicate resources or missing-reference errors. Paths containing `discord` are excluded. The script only copies locally; it does not commit or publish extracted files.
 
 **Important:** this repository is public. Do not commit or publish proprietary assets/libraries extracted from a third-party game unless you have permission to redistribute them.
