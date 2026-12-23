@@ -386,25 +386,50 @@ jobs:
           echo "=== Native libs in APK jniLibs ==="
           ls -la libs/$ABI/
 
-      - name: Stage game assets into APK assets directory
-        # Copy engine-res-main/ (Media/, recipe/, resource.cfg) into the
-        # APK's assets/resources/ directory. The Java side (EchoesActivity)
-        # copies assets/resources/ to the app's private files dir at first
-        # launch, then passes that path as rootPath to C++. The C++ engine
-        # loads rootPath/resource.cfg which mounts Media/ and recipe/.
+      - name: Stage game assets into APK assets directory (exclude Discord)
+        # Stage the repository's engine resource pack. The reference APK is
+        # not copied wholesale: native libraries are built from this source
+        # tree, and third-party app resources must not be blindly mixed in.
         working-directory: engine-main/client/Shells/Android/Blockmango/app
         run: |
-          mkdir -p src/main/assets/resources
-          # Copy all game assets (Media/, recipe/, resource.cfg) from
-          # engine-res-main/ (at repo root) into assets/resources/.
-          # Path: app/ → Blockmango/ → Android/ → Shells/ → client/ → engine-main/ → repo root
-          cp -r ../../../../../../engine-res-main/* src/main/assets/resources/
-          echo "=== Assets staged ==="
-          find src/main/assets/resources -maxdepth 2 -type d | head -20
-          echo "=== Total asset files ==="
-          find src/main/assets/resources -type f | wc -l
+          set -euo pipefail
+          SRC=../../../../../../engine-res-main
+          DEST=src/main/assets/resources
+          mkdir -p "$DEST"
+          # Copy all engine-owned resources while excluding any path whose
+          # name contains Discord (case-insensitive). Python is available on
+          # GitHub's Ubuntu runners and preserves the resource directory tree.
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
 
-      - name: Validate staged game resources
+          src = Path("../../../../../../engine-res-main")
+          dst = Path("src/main/assets/resources")
+          if not src.is_dir():
+              raise SystemExit(f"ERROR: engine resource root missing: {src}")
+          copied = 0
+          skipped = 0
+          for item in src.rglob("*"):
+              rel = item.relative_to(src)
+              if any("discord" in part.lower() for part in rel.parts):
+                  skipped += 1
+                  continue
+              target = dst / rel
+              if item.is_dir():
+                  target.mkdir(parents=True, exist_ok=True)
+              elif item.is_file():
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(item, target)
+                  copied += 1
+          print(f"Engine resource files staged: {copied}")
+          print(f"Discord-named paths skipped: {skipped}")
+          PY
+          echo "=== Assets staged ==="
+          find "$DEST" -maxdepth 2 -type d | head -20
+          echo "=== Total asset files ==="
+          find "$DEST" -type f | wc -l
+
+      - name: Validate staged game resources and UI definitions
         working-directory: engine-main/client/Shells/Android/Blockmango/app
         run: |
           set -euo pipefail
@@ -414,14 +439,33 @@ jobs:
           test -s "$ROOT/Media/engineVersion.json" || { echo "ERROR: Media/engineVersion.json missing/empty"; exit 1; }
           test -d "$ROOT/Media" || { echo "ERROR: Media directory missing"; exit 1; }
           test -d "$ROOT/recipe" || { echo "ERROR: recipe directory missing"; exit 1; }
+          # These are the engine's existing loading/HUD/menu definitions and
+          # atlases. Their presence does not claim that a login screen is wired.
+          for file in \
+            Media/GUI/UI/LoadingPage.json \
+            Media/GUI/UI/Main.json \
+            Media/GUI/UI/Menu.json \
+            Media/GUI/GUIResConfig.json \
+            Media/GUI/imageset/gameloading.json \
+            Media/GUI/imageset/gameloading.png \
+            Media/GUI/imageset/new_gui_material.json \
+            Media/GUI/imageset/new_gui_material.png \
+            Media/GUI/imageset/background.json \
+            Media/GUI/imageset/background.png; do
+            test -s "$ROOT/$file" || { echo "ERROR: required UI resource missing: $file"; exit 1; }
+          done
+          if find "$ROOT" -iname '*discord*' -print -quit | grep -q .; then
+            echo "ERROR: Discord-named resource found in staged assets"
+            find "$ROOT" -iname '*discord*' -print
+            exit 1
+          fi
           FILE_COUNT=$(find "$ROOT" -type f | wc -l)
           TOTAL_BYTES=$(du -sb "$ROOT" | cut -f1)
           echo "Resource file count: $FILE_COUNT"
           echo "Resource bytes: $TOTAL_BYTES"
-          # A nearly empty resources folder is not a usable game package.
           test "$FILE_COUNT" -gt 100 || { echo "ERROR: too few resource files staged ($FILE_COUNT)"; exit 1; }
           test "$TOTAL_BYTES" -gt 1048576 || { echo "ERROR: staged resources are unexpectedly small ($TOTAL_BYTES bytes)"; exit 1; }
-          echo "Required game resource checks passed."
+          echo "Game resources + UI checks passed."
 
       # ----------------------------------------------------------------
       # Step 7: Build the APK via Gradle.
