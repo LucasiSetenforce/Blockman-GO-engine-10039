@@ -72,6 +72,19 @@ android {
 
     sourceSets {
         main {
+            // Game UI/configuration/data are loaded from the standard Android assets
+            // tree at runtime (including assets/resources/Media/GUI/UI/*.json).
+            assets.srcDirs = ['src/main/assets']
+
+            // The package importer stages the decoded APK resources separately so
+            // they can be reviewed before use. Add that directory as a resource
+            // overlay when present; standard project resources remain available.
+            // Android's resource merger resolves same-name resources by source-set
+            // priority, while reporting incompatible declarations at build time.
+            res.srcDirs = ['src/main/bmg-import/res', 'src/main/res']
+
+            // JNI loads libraries by their basename; package every imported .so
+            // from app/libs/<ABI>/ into the APK.
             jniLibs.srcDirs = ['./libs']
         }
     }
