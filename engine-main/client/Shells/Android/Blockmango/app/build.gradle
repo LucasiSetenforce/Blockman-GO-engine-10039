@@ -72,6 +72,15 @@ android {
 
     sourceSets {
         main {
+            // Engine UI/configuration/data are read from the standard assets tree.
+            assets.srcDirs = ['src/main/assets']
+
+            // Optional decoded APK resources staged by import-bmg-packages.ps1.
+            // Keep the normal app resources as a fallback; Gradle reports invalid
+            // XML, duplicate/conflicting declarations, and unresolved references.
+            res.srcDirs = ['src/main/bmg-import/res', 'src/main/res']
+
+            // Package ABI-specific native libraries from app/libs/<ABI>/.
             jniLibs.srcDirs = ['./libs']
         }
     }
