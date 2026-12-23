@@ -512,6 +512,7 @@ void RenderGlobal::markRenderersForNewPosition(const BlockPos& pos)
 
 void RenderGlobal::setupTerrain(float rdt)
 {
+	applyPendingBlockUpdates();
 	m_lightCalFrame = 1;
 	frameIndex++;
 	renderersBeingRendered = 0;
@@ -640,6 +641,7 @@ void RenderGlobal::setupTerrain(float rdt)
 
 void RenderGlobal::updateChunks()
 {
+	applyPendingBlockUpdates();
 	theWorld->getChunkService()->cancelAsyncGets();
 	for (SectionRenderList::iterator it = sectionRenderersToUpdate.begin(); it != sectionRenderersToUpdate.end(); ++it)
 	{
@@ -672,6 +674,29 @@ void RenderGlobal::markBlocksForUpdate(const BlockPos& imin, const BlockPos& ima
 }
 
 void RenderGlobal::markBlocksForUpdate(int minX, int minY, int minZ, int maxX, int maxY, int maxZ)
+{
+	// Chunk packets can arrive on the network thread. Never mutate the
+	// renderer list/SectionRenderer flags from that thread: queue the dirty
+	// range and apply it on the GL/render thread in setupTerrain/updateChunks.
+	std::lock_guard<std::mutex> lock(pendingRenderUpdatesMutex);
+	pendingRenderUpdates.push_back({ minX, minY, minZ, maxX, maxY, maxZ });
+}
+
+void RenderGlobal::applyPendingBlockUpdates()
+{
+	std::vector<PendingRenderUpdate> pending;
+	{
+		std::lock_guard<std::mutex> lock(pendingRenderUpdatesMutex);
+		pending.swap(pendingRenderUpdates);
+	}
+	for (const auto& range : pending)
+	{
+		markBlocksForUpdateNow(range.minX, range.minY, range.minZ,
+			range.maxX, range.maxY, range.maxZ);
+	}
+}
+
+void RenderGlobal::markBlocksForUpdateNow(int minX, int minY, int minZ, int maxX, int maxY, int maxZ)
 {
 	if(!sectionRenderer)
     {
