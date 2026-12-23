@@ -110,10 +110,10 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         StartupTrace.attach(this);
         StartupTrace.mark("activity-onCreate-after-super");
 
-        // Launch the native client directly. The prototype local-account screen
-        // prevented startup from ever reaching the renderer/world initialization.
-        StartupTrace.mark("prototype-auth-bypassed-enter-native-game");
-        startGameInitialization();
+        // Show the standalone sign-in screen first. The local profile is not
+        // an online Blockman GO account; Play starts the local native world.
+        StartupTrace.mark("show-standalone-auth-screen");
+        showAuthScreen();
     }
 
     private void showAuthScreen() {
@@ -246,13 +246,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         root.addView(play, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        Button games = new Button(this);
-        games.setText("MINI GAMES");
-        games.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View view) { showMiniGamesScreen(username); }
-        });
-        root.addView(games, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
 
         TextView language = new TextView(this);
         language.setText("Language: English (standalone UI)");
@@ -263,7 +257,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView info = new TextView(this);
-        info.setText("Local accounts and menu are prototype features. Online services and additional minigames are not connected yet.");
+        info.setText("Standalone profile • Only the local world is connected in this build.");
         info.setTextColor(Color.GRAY);
         info.setTextSize(12);
         info.setGravity(Gravity.CENTER);
@@ -453,18 +447,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
 
         // get the SD-Card root path.
         mResPath = getResPath();
-        Button btn = new Button(this);
-        RelativeLayout.LayoutParams btnParams = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,  ViewGroup.LayoutParams.WRAP_CONTENT);
-        btnParams.setMargins(0,100,0,0);
-        btn.setLayoutParams(btnParams);
-        btn.setText("Reset");
-        btn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                EchoesGLSurfaceView.getInstance().resetGame();
-            }
-        });
-        mFrameLayout.addView(btn);
+
     }
 
     public void DoMainInit() {
