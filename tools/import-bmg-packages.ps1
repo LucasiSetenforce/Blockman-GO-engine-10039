@@ -26,9 +26,9 @@ try {
         Get-ChildItem -LiteralPath $tempRoot -Directory -Recurse | ForEach-Object { $_.FullName }
     )
     $packageRoot = $candidates | Where-Object {
-        (Test-Path (Join-Path $_ "assets" -PathType Container)) -and
-        (Test-Path (Join-Path $_ "res" -PathType Container)) -and
-        (Test-Path (Join-Path $_ "lib" -PathType Container))
+        (Test-Path -LiteralPath (Join-Path $_ "assets") -PathType Container) -and
+        (Test-Path -LiteralPath (Join-Path $_ "res") -PathType Container) -and
+        (Test-Path -LiteralPath (Join-Path $_ "lib") -PathType Container)
     } | Select-Object -First 1
 
     if (-not $packageRoot) {
