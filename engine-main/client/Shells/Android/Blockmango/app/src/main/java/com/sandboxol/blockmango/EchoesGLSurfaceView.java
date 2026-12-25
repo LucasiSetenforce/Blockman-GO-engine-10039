@@ -49,6 +49,22 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
     // This project is intentionally standalone: the phone runs the client AND server.
     // Keep local mode enabled so startup never falls back to external matchmaking.
     private static final boolean LOCAL_MODE = true;
+
+    // Selected catalog route. The client receives the selected game type, but
+    // the current standalone server still runs its generic local world until
+    // game-specific server rules/maps are implemented and verified.
+    private static volatile String selectedLocalGameType = "g_local";
+    private static volatile String selectedLocalMapId = "local";
+
+    public static void setSelectedLocalGame(String gameType, String mapId) {
+        if (gameType == null || !gameType.matches("g[0-9]+")) {
+            selectedLocalGameType = "g_local";
+            selectedLocalMapId = "local";
+            return;
+        }
+        selectedLocalGameType = gameType;
+        selectedLocalMapId = (mapId != null && mapId.matches("g[0-9]+")) ? mapId : gameType;
+    }
     private static final int LOCAL_SERVER_PORT = 19130;
     // Fail-fast placeholder for native InnerAPI calls in standalone mode.
     // The local game server is UDP/RakNet; it does not implement this HTTP API.
@@ -421,10 +437,12 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
                     localDispatch.userId = 1L;
                     localDispatch.signature = "local-token";
                     localDispatch.timestamp = System.currentTimeMillis() / 1000L;
-                    localDispatch.gameType = "g_local";
-                    localDispatch.mapName = "local";
-                    localDispatch.mapId = "local";
-                    localDispatch.mapUrl = "";   // server generates chunks; no map download
+                    localDispatch.gameType = selectedLocalGameType;
+                    localDispatch.mapName = selectedLocalMapId;
+                    localDispatch.mapId = selectedLocalMapId;
+                    // The current local server generates a generic world and
+                    // does not yet load the proprietary per-minigame map files.
+                    localDispatch.mapUrl = "";
                     onEnterMiniGame(1, localDispatch);
                 }
             }, "LocalServerReadyThread").start();
