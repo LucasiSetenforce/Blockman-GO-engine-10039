@@ -75,6 +75,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
 
     EchoesRenderer mRenderer;
     private boolean mRegisterMode = false;
+    private String mCurrentUsername = "Player";
 
 
     public void toggleHideBar() {
@@ -359,6 +360,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void showMainMenu(final String username) {
+        mCurrentUsername = username == null || username.length() == 0 ? "Player" : username;
         final int cream = Color.rgb(244, 202, 151);
         final int green = Color.rgb(43, 157, 111);
         LinearLayout root = new LinearLayout(this);
@@ -507,7 +509,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         styleActionButton(back);
         back.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View view) {
-                showMainMenu(LocalAccountStore.getLastUsername(EchoesActivity.this));
+                showMainMenu(mCurrentUsername);
             }
         });
         root.addView(back);
