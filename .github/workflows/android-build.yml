@@ -467,11 +467,14 @@ jobs:
               echo "ERROR: package $id has no staged config.yml"; exit 1;
             }
           done
-          for id in g1046 g1048 g1014; do
+          for id in g1046 g1048; do
             test -s "$ASSETS/resources/Media/Scripts/Game/$id/Loader.lua" || {
               echo "ERROR: game loader missing for $id"; exit 1;
             }
           done
+          test -s "$ASSETS/resources/Media/Scripts/Game/g1014/res/game.json" || {
+            echo "ERROR: Jail Break game resource manifest missing"; exit 1;
+          }
 
       - name: Validate staged game resources and UI definitions
         working-directory: engine-main/client/Shells/Android/Blockmango/app
