@@ -99,6 +99,7 @@ def process_archive_bytes(data: bytes, archive_name: str, root: Path,
 
 
 def main() -> int:
+    global APP_ASSETS
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bedwars", type=Path, help="BedwarsAll.zip")
     parser.add_argument("--skyblock", type=Path, help="SkyBlockAll.zip")
@@ -108,7 +109,6 @@ def main() -> int:
     parser.add_argument("--overwrite", action="store_true",
                         help="overwrite files already present in destination")
     args = parser.parse_args()
-    global APP_ASSETS
     APP_ASSETS = args.destination.resolve()
 
     supplied = [(label, path) for label, path in (
