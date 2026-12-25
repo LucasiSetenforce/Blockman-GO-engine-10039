@@ -461,6 +461,17 @@ jobs:
           test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1048
           test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1049
           test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1014
+          ASSETS=engine-main/client/Shells/Android/Blockmango/app/src/main/assets
+          for id in g1046 g1061 g1062 g1063 g1065 g1048 g1049 g1014; do
+            find "$ASSETS/minigames/$id" -type f -name config.yml -print -quit | grep -q . || {
+              echo "ERROR: package $id has no staged config.yml"; exit 1;
+            }
+          done
+          for id in g1046 g1048 g1014; do
+            test -s "$ASSETS/resources/Media/Scripts/Game/$id/Loader.lua" || {
+              echo "ERROR: game loader missing for $id"; exit 1;
+            }
+          done
 
       - name: Validate staged game resources and UI definitions
         working-directory: engine-main/client/Shells/Android/Blockmango/app
