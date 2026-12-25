@@ -59,6 +59,11 @@ on:
         required: false
         default: false
         type: boolean
+      import_minigames:
+        description: 'Download and stage the supplied BedWars, SkyBlock, and Jail Break packages'
+        required: false
+        default: true
+        type: boolean
 
 # Cancel any previous manual run when a new one is started.
 concurrency:
@@ -428,6 +433,34 @@ jobs:
           find "$DEST" -maxdepth 2 -type d | head -20
           echo "=== Total asset files ==="
           find "$DEST" -type f | wc -l
+
+      - name: Download and stage minigame archives
+        if: github.event_name != 'workflow_dispatch' || github.event.inputs.import_minigames == 'true'
+        working-directory: .
+        env:
+          ARCHIVE_BASE: https://archive.org/download/blockmango
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/blockmango-archives"
+          curl --fail --location --retry 3 --retry-delay 2 "$ARCHIVE_BASE/BedwarsAll.zip" -o "$RUNNER_TEMP/blockmango-archives/BedwarsAll.zip"
+          curl --fail --location --retry 3 --retry-delay 2 "$ARCHIVE_BASE/SkyBlockAll.zip" -o "$RUNNER_TEMP/blockmango-archives/SkyBlockAll.zip"
+          curl --fail --location --retry 3 --retry-delay 2 "$ARCHIVE_BASE/g1014%20Jail%20Break.zip" -o "$RUNNER_TEMP/blockmango-archives/g1014 Jail Break.zip"
+          python3 tools/import-minigame-archives.py \
+            --bedwars "$RUNNER_TEMP/blockmango-archives/BedwarsAll.zip" \
+            --skyblock "$RUNNER_TEMP/blockmango-archives/SkyBlockAll.zip" \
+            --jailbreak "$RUNNER_TEMP/blockmango-archives/g1014 Jail Break.zip" \
+            --destination engine-main/client/Shells/Android/Blockmango/app/src/main/assets
+          echo "=== Imported game package summary ==="
+          find engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames -type f | wc -l
+          du -sh engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames
+          test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1046
+          test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1061
+          test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1062
+          test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1063
+          test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1065
+          test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1048
+          test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1049
+          test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1014
 
       - name: Validate staged game resources and UI definitions
         working-directory: engine-main/client/Shells/Android/Blockmango/app
