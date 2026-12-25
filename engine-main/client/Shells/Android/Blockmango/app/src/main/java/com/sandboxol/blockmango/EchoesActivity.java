@@ -75,6 +75,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
 
     EchoesRenderer mRenderer;
     private boolean mRegisterMode = false;
+    private String mCurrentUsername = "Player";
 
 
     public void toggleHideBar() {
@@ -107,10 +108,11 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         StartupTrace.attach(this);
         StartupTrace.mark("activity-onCreate-after-super");
 
-        // Show the standalone sign-in screen first. The local profile is not
-        // an online Blockman GO account; Play starts the local native world.
-        StartupTrace.mark("show-standalone-auth-screen");
-        showAuthScreen();
+        // Required launch order: loading splash -> login/register -> lobby.
+        // The splash currently uses the bundled loading artwork; it does not
+        // imply that the original online services are available.
+        StartupTrace.mark("show-startup-loading-screen");
+        showLoadingScreen();
     }
 
     private int dp(float value) {
@@ -358,111 +360,202 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void showMainMenu(final String username) {
-        final int cream = Color.rgb(255, 232, 190);
+        mCurrentUsername = username == null || username.length() == 0 ? "Player" : username;
+        final int cream = Color.rgb(244, 202, 151);
+        final int green = Color.rgb(43, 157, 111);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(cream);
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(dp(22), dp(20), dp(22), dp(18));
-        header.setBackgroundColor(Color.rgb(43, 148, 112));
-        TextView title = new TextView(this);
-        title.setText("BlockMan GO");
+        header.setPadding(dp(18), dp(16), dp(18), dp(14));
+        header.setBackgroundColor(green);
+        TextView title = makeHeading("BLOCKMAN", 25);
         title.setTextColor(Color.WHITE);
-        title.setTextSize(27);
-        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setGravity(Gravity.CENTER);
         header.addView(title);
         TextView welcome = new TextView(this);
         welcome.setText("Welcome, " + username);
         welcome.setTextColor(Color.WHITE);
-        welcome.setTextSize(14);
-        welcome.setPadding(0, dp(4), 0, 0);
+        welcome.setTextSize(13);
+        welcome.setGravity(Gravity.CENTER);
         header.addView(welcome);
         root.addView(header);
+
+        LinearLayout quick = new LinearLayout(this);
+        quick.setOrientation(LinearLayout.HORIZONTAL);
+        quick.setGravity(Gravity.CENTER);
+        quick.setPadding(dp(8), dp(12), dp(8), dp(12));
+        quick.setBackground(roundedBackground(Color.rgb(38, 169, 119), Color.TRANSPARENT));
+        String[] quickLabels = {"Games", "Events", "VIP", "More"};
+        for (String label : quickLabels) {
+            TextView item = new TextView(this);
+            item.setText(label);
+            item.setTextColor(Color.WHITE);
+            item.setTextSize(15);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(dp(6), dp(12), dp(6), dp(12));
+            quick.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        LinearLayout.LayoutParams quickParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        quickParams.setMargins(dp(10), dp(10), dp(10), dp(8));
+        root.addView(quick, quickParams);
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(18), dp(20), dp(22));
+        content.setPadding(dp(12), dp(4), dp(12), dp(18));
 
-        TextView section = makeHeading("Minigames", 22);
-        content.addView(section);
-        TextView description = new TextView(this);
-        description.setText("Choose a game mode. Map packages will be connected after they are imported.");
-        description.setTextColor(Color.rgb(132, 101, 57));
-        description.setTextSize(13);
-        description.setPadding(0, dp(5), 0, dp(14));
-        content.addView(description);
+        TextView recent = makeHeading("◆ Recently played", 19);
+        recent.setTextColor(Color.WHITE);
+        recent.setBackground(roundedBackground(Color.rgb(166, 105, 57), Color.TRANSPARENT));
+        recent.setPadding(dp(10), dp(7), dp(10), dp(7));
+        content.addView(recent);
 
-        String[] games = new String[] {"Bed Wars", "Sky Wars", "Egg Wars", "Free City RP"};
-        for (final String game : games) {
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.HORIZONTAL);
-            card.setGravity(Gravity.CENTER_VERTICAL);
-            card.setPadding(dp(16), dp(13), dp(16), dp(13));
-            card.setBackground(roundedBackground(Color.rgb(255, 245, 222), Color.rgb(221, 193, 145)));
-            LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            cardParams.bottomMargin = dp(10);
-            content.addView(card, cardParams);
-            TextView gameName = new TextView(this);
-            gameName.setText(game);
-            gameName.setTextColor(Color.rgb(101, 73, 35));
-            gameName.setTextSize(17);
-            gameName.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-            card.addView(gameName, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            TextView state = new TextView(this);
-            state.setText("Coming soon");
-            state.setTextColor(Color.rgb(30, 160, 96));
-            state.setTextSize(12);
-            card.addView(state);
-            card.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View view) {
-                    android.widget.Toast.makeText(EchoesActivity.this,
-                            game + " needs its map/game package before it can launch.", android.widget.Toast.LENGTH_LONG).show();
-                }
-            });
-        }
-
-        LinearLayout localCard = new LinearLayout(this);
-        localCard.setOrientation(LinearLayout.VERTICAL);
-        localCard.setPadding(dp(16), dp(16), dp(16), dp(16));
-        localCard.setBackground(roundedBackground(Color.WHITE, Color.rgb(221, 193, 145)));
-        TextView localTitle = makeHeading("Local World (test)", 18);
-        localCard.addView(localTitle);
-        TextView localDescription = new TextView(this);
-        localDescription.setText("Launch the currently integrated native world.");
-        localDescription.setTextColor(Color.rgb(132, 101, 57));
-        localDescription.setTextSize(13);
-        localDescription.setPadding(0, dp(4), 0, dp(12));
-        localCard.addView(localDescription);
-        Button play = new Button(this);
-        play.setText("Play");
-        styleActionButton(play);
-        play.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View view) {
-                StartupTrace.mark("main-menu-play-local-selected");
-                startGameInitialization();
-            }
-        });
-        localCard.addView(play, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        LinearLayout.LayoutParams localParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        localParams.topMargin = dp(4);
-        content.addView(localCard, localParams);
+        addGameCard(content, "BedWars", "Lobby + Single + Two Player + 4v4v4v4 + 10v10",
+                "BedWars", "g1046", true);
+        addGameCard(content, "SkyBlock", "Island world · Mining Area linked as a related mode",
+                "SkyBlock", "g1048", true);
+        addGameCard(content, "Jail Break", "Prison roleplay · g1014 package",
+                "Jail Break", "g1014", true);
+        addGameCard(content, "Egg War", "Package not supplied in this upload",
+                "Egg War", "", false);
+        addGameCard(content, "Sky Royale", "Package not supplied in this upload",
+                "Sky Royale", "", false);
+        addGameCard(content, "Sky Block: Mining Area", "Related destination for SkyBlock",
+                "SkyBlock", "g1049", true);
 
         TextView note = new TextView(this);
-        note.setText("The minigame entries are UI placeholders until their map packages and gameplay configuration are imported.");
-        note.setTextColor(Color.rgb(153, 119, 68));
-        note.setTextSize(11);
-        note.setPadding(0, dp(14), 0, 0);
+        note.setText("Local standalone build. Online matchmaking/account services are not connected. Game archives need runtime compatibility validation before a mode can be called playable.");
+        note.setTextColor(Color.rgb(112, 77, 42));
+        note.setTextSize(12);
+        note.setPadding(dp(4), dp(12), dp(4), dp(8));
         content.addView(note);
+
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setGravity(Gravity.CENTER);
+        nav.setBackgroundColor(Color.rgb(110, 75, 52));
+        String[] navLabels = {"⌂", "▣", "⌕", "▤", "◈"};
+        for (String label : navLabels) {
+            TextView item = new TextView(this);
+            item.setText(label);
+            item.setTextSize(25);
+            item.setTextColor(Color.rgb(174, 218, 66));
+            item.setGravity(Gravity.CENTER);
+            nav.addView(item, new LinearLayout.LayoutParams(0, dp(52), 1f));
+        }
+        root.addView(nav);
         setContentView(root);
+    }
+
+    private void addGameCard(LinearLayout parent, String title, String subtitle,
+                             final String family, final String defaultGameType, final boolean availablePackage) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(13), dp(12), dp(13), dp(12));
+        card.setBackground(roundedBackground(Color.rgb(255, 246, 225), Color.rgb(221, 193, 145)));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(8);
+        parent.addView(card, params);
+
+        TextView name = makeHeading(title, 18);
+        name.setTextColor(Color.rgb(105, 56, 22));
+        card.addView(name);
+        TextView desc = new TextView(this);
+        desc.setText(subtitle);
+        desc.setTextColor(Color.rgb(154, 111, 69));
+        desc.setTextSize(12);
+        desc.setPadding(0, dp(3), 0, dp(8));
+        card.addView(desc);
+
+        Button open = new Button(this);
+        open.setText(availablePackage ? "Open " + title : "Package needed");
+        open.setEnabled(availablePackage);
+        styleActionButton(open);
+        open.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                if ("BedWars".equals(family)) {
+                    showModePicker("BedWars", new String[]{"Lobby", "Single", "Two Player", "4v4v4v4", "10v10"},
+                            new String[]{"g1046", "g1061", "g1062", "g1063", "g1065"});
+                } else if ("SkyBlock".equals(family) && "g1048".equals(defaultGameType)) {
+                    showModePicker("SkyBlock", new String[]{"SkyBlock Island", "Mining Area"},
+                            new String[]{"g1048", "g1049"});
+                } else {
+                    launchLocalGame(defaultGameType, title);
+                }
+            }
+        });
+        card.addView(open, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private void showModePicker(final String family, final String[] labels, final String[] gameTypes) {
+        final int cream = Color.rgb(255, 232, 190);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(18), dp(16), dp(18));
+        root.setBackgroundColor(cream);
+
+        Button back = new Button(this);
+        back.setText("‹  Back to lobby");
+        styleActionButton(back);
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                showMainMenu(mCurrentUsername);
+            }
+        });
+        root.addView(back);
+
+        TextView heading = makeHeading(family + " modes", 23);
+        heading.setTextColor(Color.rgb(105, 56, 22));
+        heading.setPadding(0, dp(18), 0, dp(8));
+        root.addView(heading);
+
+        TextView explanation = new TextView(this);
+        explanation.setText("Choose a package ID. Launch is routed through the local native client; full minigame rules and map loading still require the matching runtime/server support.");
+        explanation.setTextColor(Color.rgb(132, 101, 57));
+        explanation.setTextSize(13);
+        explanation.setPadding(0, 0, 0, dp(12));
+        root.addView(explanation);
+
+        for (int i = 0; i < labels.length; i++) {
+            final String label = labels[i];
+            final String gameType = gameTypes[i];
+            Button mode = new Button(this);
+            mode.setText(label + "  ·  " + gameType);
+            styleActionButton(mode);
+            LinearLayout.LayoutParams modeParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            modeParams.topMargin = dp(6);
+            root.addView(mode, modeParams);
+            mode.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    launchLocalGame(gameType, family + " / " + label);
+                }
+            });
+        }
+        setContentView(root);
+    }
+
+    private void launchLocalGame(String gameType, String label) {
+        if (gameType == null || gameType.length() == 0) {
+            android.widget.Toast.makeText(this, "This minigame package has not been supplied.", android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        EchoesGLSurfaceView.setSelectedLocalGame(gameType, gameType);
+        StartupTrace.mark("selected-local-game-" + gameType);
+        android.widget.Toast.makeText(this,
+                "Selected " + label + " (" + gameType + "). Starting local client; online matchmaking is unavailable.",
+                android.widget.Toast.LENGTH_LONG).show();
+        startGameInitialization();
     }
 
     private void startGameInitialization() {
