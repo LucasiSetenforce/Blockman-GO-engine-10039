@@ -643,7 +643,7 @@ jobs:
         env:
           # Force TLS 1.2 — Java 8's default TLS config can't connect to
           # modern HTTPS servers (google(), mavenCentral(), jcenter).
-          GRADLE_OPTS: "-Dhttps.protocols=TLSv1.2"
+          GRADLE_OPTS: "-Dhttps.protocols=TLSv1.2 -Xmx4g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8"
         run: |
           set -o pipefail
           # Use the extracted Gradle directly (bypasses the broken wrapper).
