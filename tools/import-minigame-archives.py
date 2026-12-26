@@ -70,9 +70,14 @@ def process_archive_bytes(data: bytes, archive_name: str, root: Path,
 
             match = GAME_ID.search(archive_name)
             # A package with config.yml/map.yml/Lua payload is a game bundle.
-            names = {m.filename.lower() for m in members}
-            looks_like_game = "config.yml" in names or "map.yml" in names or any(
-                n.startswith("lua/") for n in names
+            names = [m.filename.replace("\\", "/").lower() for m in members]
+            # Configs are sometimes nested one or two directories deep inside
+            # the package. Match basenames, not only archive-root paths.
+            basenames = {PurePosixPath(n).name for n in names}
+            looks_like_game = (
+                "config.yml" in basenames
+                or "map.yml" in basenames
+                or any("/lua/" in f"/{n}" or n.startswith("lua/") for n in names)
             )
             if match and looks_like_game:
                 game_id = match.group(1).lower()
@@ -104,6 +109,8 @@ def main() -> int:
     parser.add_argument("--bedwars", type=Path, help="BedwarsAll.zip")
     parser.add_argument("--skyblock", type=Path, help="SkyBlockAll.zip")
     parser.add_argument("--jailbreak", type=Path, help="g1014 Jail Break.zip")
+    parser.add_argument("--extra", action="append", type=Path, default=[],
+                        help="additional ZIP from the Archive.org item; may be repeated")
     parser.add_argument("--destination", type=Path, default=APP_ASSETS,
                         help="assets root (default: Android app assets)")
     parser.add_argument("--overwrite", action="store_true",
@@ -114,6 +121,12 @@ def main() -> int:
     supplied = [(label, path) for label, path in (
         ("BedWars", args.bedwars), ("SkyBlock", args.skyblock), ("Jail Break", args.jailbreak)
     ) if path is not None]
+    supplied.extend((path.name, path) for path in args.extra)
+    # A wrapper and its individual ZIPs may both be present in Archive.org.
+    # De-duplicate identical local paths while preserving the original order.
+    seen_paths = set()
+    supplied = [(label, path) for label, path in supplied
+                if not (str(path.resolve()) in seen_paths or seen_paths.add(str(path.resolve())))]
     if not supplied:
         parser.error("supply at least one of --bedwars, --skyblock, or --jailbreak")
 
