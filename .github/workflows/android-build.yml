@@ -466,15 +466,22 @@ jobs:
               if is_game or is_appres or is_bundle:
                   candidates.append(entry)
 
+          # Archive.org stores these as individual game packages, not aggregate
+          # BedWarsAll/SkyBlockAll bundles. Validate the real filenames/IDs.
           required = {
-              "BedWarsAll": lambda n: "bedwarsall" in norm(n),
-              "SkyBlockAll": lambda n: "skyblockall" in norm(n),
-              "JailBreak": lambda n: "g1014" in norm(n) and ("jailbreak" in norm(n) or "jail" in norm(n)),
+              "BedWars lobby (g1046)": lambda n: bool(re.match(r"g1046", Path(n).name, re.I)) and "bed" in norm(n),
+              "BedWars single mode (g1061)": lambda n: bool(re.match(r"g1061", Path(n).name, re.I)),
+              "BedWars two-player mode (g1062)": lambda n: bool(re.match(r"g1062", Path(n).name, re.I)),
+              "BedWars 4v4v4v4 mode (g1063)": lambda n: bool(re.match(r"g1063", Path(n).name, re.I)),
+              "Sky Block (g1048)": lambda n: bool(re.match(r"g1048", Path(n).name, re.I)),
+              "SkyBlock Mining Area (g1049)": lambda n: bool(re.match(r"g1049", Path(n).name, re.I)),
+              "Jail Break (g1014)": lambda n: bool(re.match(r"g1014", Path(n).name, re.I)) and "jail" in norm(n),
           }
+          archive_names = [e.get("name", "") for e in files]
           missing = [label for label, predicate in required.items()
-                     if not any(predicate(e.get("name", "")) for e in files)]
+                     if not any(predicate(name) for name in archive_names)]
           if missing:
-              print("Archive.org metadata did not contain expected archive labels:", ", ".join(missing))
+              print("Archive.org metadata is missing required game packages:", ", ".join(missing))
               print("Available relevant ZIPs:")
               for entry in candidates:
                   print(" -", entry.get("name"))
