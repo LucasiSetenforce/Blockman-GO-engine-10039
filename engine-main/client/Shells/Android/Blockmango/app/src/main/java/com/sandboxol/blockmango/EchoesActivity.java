@@ -455,7 +455,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         setContentView(root);
     }
 
-    private void addGameCard(LinearLayout parent, String title, String subtitle,
+    private void addGameCard(LinearLayout parent, final String title, String subtitle,
                              final String family, final String defaultGameType, final boolean availablePackage) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
