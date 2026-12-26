@@ -434,35 +434,102 @@ jobs:
           echo "=== Total asset files ==="
           find "$DEST" -type f | wc -l
 
-      - name: Download and stage minigame archives
+      - name: Discover, download, and stage all minigame archives
         if: github.event_name != 'workflow_dispatch' || github.event.inputs.import_minigames == 'true'
         working-directory: .
-        env:
-          ARCHIVE_BASE: https://archive.org/download/blockmango
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/blockmango-archives"
-          curl --fail --location --retry 3 --retry-delay 2 "$ARCHIVE_BASE/BedwarsAll.zip" -o "$RUNNER_TEMP/blockmango-archives/BedwarsAll.zip"
-          curl --fail --location --retry 3 --retry-delay 2 "$ARCHIVE_BASE/SkyBlockAll.zip" -o "$RUNNER_TEMP/blockmango-archives/SkyBlockAll.zip"
-          curl --fail --location --retry 3 --retry-delay 2 "$ARCHIVE_BASE/g1014%20Jail%20Break.zip" -o "$RUNNER_TEMP/blockmango-archives/g1014 Jail Break.zip"
+          python3 - <<'PY'
+          import json, os, re, time, urllib.error, urllib.parse, urllib.request
+          from pathlib import Path
+
+          item = "blockmango"
+          metadata_url = f"https://archive.org/metadata/{item}"
+          request = urllib.request.Request(metadata_url, headers={"User-Agent": "BlockmanGO-Resource-Importer/1.0"})
+          with urllib.request.urlopen(request, timeout=60) as response:
+              metadata = json.load(response)
+
+          files = metadata.get("files", [])
+          def norm(name):
+              return re.sub(r"[^a-z0-9]", "", Path(name).name.lower())
+          candidates = []
+          for entry in files:
+              name = entry.get("name", "")
+              low = name.lower()
+              if not low.endswith(".zip"):
+                  continue
+              base = norm(name)
+              is_game = bool(re.match(r"g\d+", Path(name).name, re.I))
+              is_appres = Path(name).name.lower().startswith("appres-")
+              is_bundle = "bedwarsall" in base or "skyblockall" in base
+              if is_game or is_appres or is_bundle:
+                  candidates.append(entry)
+
+          required = {
+              "BedWarsAll": lambda n: "bedwarsall" in norm(n),
+              "SkyBlockAll": lambda n: "skyblockall" in norm(n),
+              "JailBreak": lambda n: "g1014" in norm(n) and ("jailbreak" in norm(n) or "jail" in norm(n)),
+          }
+          missing = [label for label, predicate in required.items()
+                     if not any(predicate(e.get("name", "")) for e in files)]
+          if missing:
+              print("Archive.org metadata did not contain expected archive labels:", ", ".join(missing))
+              print("Available relevant ZIPs:")
+              for entry in candidates:
+                  print(" -", entry.get("name"))
+              raise SystemExit(2)
+
+          out = Path(os.environ["RUNNER_TEMP"]) / "blockmango-archives"
+          manifest = out / "downloaded-files.txt"
+          downloaded = []
+          for index, entry in enumerate(candidates, 1):
+              name = entry["name"]
+              # Keep the original basename so the importer can identify g#### and appres-* packages.
+              target_dir = out / f"{index:04d}"
+              target_dir.mkdir(parents=True, exist_ok=True)
+              target = target_dir / Path(name).name
+              url = "https://archive.org/download/" + item + "/" + urllib.parse.quote(name, safe="/")
+              expected = int(entry.get("size", 0) or 0)
+              print(f"Downloading {name} ({expected:,} bytes)")
+              last_error = None
+              for attempt in range(1, 5):
+                  try:
+                      req = urllib.request.Request(url, headers={"User-Agent": "BlockmanGO-Resource-Importer/1.0"})
+                      with urllib.request.urlopen(req, timeout=180) as response, target.open("wb") as stream:
+                          while True:
+                              chunk = response.read(1024 * 1024)
+                              if not chunk:
+                                  break
+                              stream.write(chunk)
+                      if expected and target.stat().st_size != expected:
+                          raise IOError(f"size mismatch: expected {expected}, got {target.stat().st_size}")
+                      last_error = None
+                      break
+                  except Exception as error:
+                      last_error = error
+                      target.unlink(missing_ok=True)
+                      if attempt < 4:
+                          time.sleep(attempt * 2)
+              if last_error:
+                  raise SystemExit(f"Download failed for {name}: {last_error}")
+              downloaded.append(str(target))
+          manifest.write_text("\n".join(downloaded) + "\n", encoding="utf-8")
+          print(f"Downloaded {len(downloaded)} archive(s); total bytes: {sum(Path(p).stat().st_size for p in downloaded):,}")
+          PY
+          EXTRA_ARGS=()
+          while IFS= read -r archive; do
+            [ -n "$archive" ] && EXTRA_ARGS+=(--extra "$archive")
+          done < "$RUNNER_TEMP/blockmango-archives/downloaded-files.txt"
           python3 tools/import-minigame-archives.py \
-            --bedwars "$RUNNER_TEMP/blockmango-archives/BedwarsAll.zip" \
-            --skyblock "$RUNNER_TEMP/blockmango-archives/SkyBlockAll.zip" \
-            --jailbreak "$RUNNER_TEMP/blockmango-archives/g1014 Jail Break.zip" \
-            --destination engine-main/client/Shells/Android/Blockmango/app/src/main/assets
+            --destination engine-main/client/Shells/Android/Blockmango/app/src/main/assets \
+            "${EXTRA_ARGS[@]}"
           echo "=== Imported game package summary ==="
-          find engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames -type f | wc -l
-          du -sh engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames
-          test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1046
-          test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1061
-          test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1062
-          test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1063
-          test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1065
-          test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1048
-          test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1049
-          test -d engine-main/client/Shells/Android/Blockmango/app/src/main/assets/minigames/g1014
           ASSETS=engine-main/client/Shells/Android/Blockmango/app/src/main/assets
+          find "$ASSETS/minigames" -type f | wc -l
+          du -sh "$ASSETS/minigames"
           for id in g1046 g1061 g1062 g1063 g1065 g1048 g1049 g1014; do
+            test -d "$ASSETS/minigames/$id" || { echo "ERROR: package $id missing"; exit 1; }
             find "$ASSETS/minigames/$id" -type f -name config.yml -print -quit | grep -q . || {
               echo "ERROR: package $id has no staged config.yml"; exit 1;
             }
