@@ -40,3 +40,10 @@ python3 tools/import-minigame-archives.py \
 ```
 
 By default, existing files are preserved. Back up the project before using `--overwrite`. Extracted content can substantially increase the APK size; inspect staged file sizes before producing a release.
+
+
+## CI archive discovery fix
+
+The Android workflow no longer assumes case-sensitive hard-coded download URLs. It queries the Archive.org metadata endpoint for the `blockmango` item, selects the BedWars/SkyBlock bundles, all top-level `g####.zip` packages, and `appres-*.zip` resource bundles, then downloads each file using its exact metadata filename. Downloads are retried and checked against the metadata size before extraction. The importer accepts repeated `--extra` archives and recognizes configs nested below the archive root.
+
+This broadens resource coverage and fixes the prior 404 caused by guessing file URL capitalization/names. It does not itself implement proprietary game rules in the local server; a green build only verifies that packages were staged and the Android app compiled.
