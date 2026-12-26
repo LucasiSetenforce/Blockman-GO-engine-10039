@@ -541,13 +541,26 @@ jobs:
               echo "ERROR: package $id has no staged config.yml"; exit 1;
             }
           done
-          for id in g1046 g1048; do
-            test -s "$ASSETS/resources/Media/Scripts/Game/$id/Loader.lua" || {
-              echo "ERROR: game loader missing for $id"; exit 1;
-            }
+          # Resource archives commonly name script directories "1046" rather
+          # than "g1046". Validate either layout instead of requiring one spelling.
+          GAME_SCRIPTS="$ASSETS/resources/Media/Scripts/Game"
+          for id in 1046 1048; do
+            loader="$(find "$GAME_SCRIPTS" -type f -iname Loader.lua 2>/dev/null \
+              | grep -Ei "/g?${id}/Loader\.lua$" | head -n 1 || true)"
+            if [ -z "$loader" ] || [ ! -s "$loader" ]; then
+              echo "ERROR: game loader missing for g$id (checked g$id/Loader.lua and $id/Loader.lua)"
+              echo "Available loader paths:"
+              find "$GAME_SCRIPTS" -type f -iname Loader.lua -print | head -n 80
+              exit 1
+            fi
+            echo "Found loader for g$id: $loader"
           done
-          test -s "$ASSETS/resources/Media/Scripts/Game/g1014/res/game.json" || {
-            echo "ERROR: Jail Break game resource manifest missing"; exit 1;
+          jail_manifest="$(find "$ASSETS/resources/Media/Scripts/Game" -type f -path '*/g1014/res/game.json' -print -quit)"
+          if [ -z "$jail_manifest" ]; then
+            jail_manifest="$(find "$ASSETS/resources/Media/Scripts/Game" -type f -path '*/1014/res/game.json' -print -quit)"
+          fi
+          test -n "$jail_manifest" && test -s "$jail_manifest" || {
+            echo "ERROR: Jail Break game resource manifest missing (checked g1014 and 1014 layouts)"; exit 1;
           }
 
       - name: Validate staged game resources and UI definitions
