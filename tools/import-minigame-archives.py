@@ -79,6 +79,9 @@ def process_archive_bytes(data: bytes, archive_name: str, root: Path,
                 or "map.yml" in basenames
                 or any("/lua/" in f"/{n}" or n.startswith("lua/") for n in names)
             )
+            nested = [m for m in members
+                      if m.filename.lower().endswith(".zip") and not m.is_dir()]
+
             if match and looks_like_game:
                 game_id = match.group(1).lower()
                 variant = Path(archive_name).stem.replace(" ", "_")
@@ -87,10 +90,19 @@ def process_archive_bytes(data: bytes, archive_name: str, root: Path,
                 totals["game_written"] += written
                 totals["skipped"] += skipped
                 print(f"[game {game_id}] {archive_name}: wrote {written}, preserved {skipped}")
+
+                # Game bundles can contain their own appres/resource ZIPs or
+                # versioned game-data ZIPs. Stage the outer package AND recurse
+                # into those nested archives so their payloads are not left as
+                # opaque ZIP files that the Android runtime cannot load.
+                for member in nested:
+                    nested_name = Path(member.filename).name
+                    if nested_name.lower().startswith("appres-") or GAME_ID.search(nested_name):
+                        process_archive_bytes(archive.read(member), nested_name, root,
+                                              overwrite, totals)
                 return
 
-            # This is an outer wrapper ZIP. Recurse only into nested ZIP members.
-            nested = [m for m in members if m.filename.lower().endswith(".zip")]
+            # This is an outer wrapper ZIP. Recurse into nested ZIP members.
             if not nested:
                 totals["ignored"] += 1
                 print(f"[skip] {archive_name}: no recognized nested game/appres ZIP")
