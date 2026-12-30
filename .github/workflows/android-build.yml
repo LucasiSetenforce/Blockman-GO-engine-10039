@@ -69,7 +69,7 @@ on:
 # Cancel any previous manual run when a new one is started.
 concurrency:
   group: android-build-manual-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -478,7 +478,7 @@ jobs:
           find "$DEST" -type f | wc -l
 
       - name: Discover, download, and stage all minigame archives
-        if: github.event_name == 'workflow_dispatch' && github.event.inputs.import_minigames == 'true'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.event.inputs.import_minigames == 'true')
         working-directory: .
         run: |
           set -euo pipefail
@@ -489,9 +489,21 @@ jobs:
 
           item = "blockmango"
           metadata_url = f"https://archive.org/metadata/{item}"
-          request = urllib.request.Request(metadata_url, headers={"User-Agent": "BlockmanGO-Resource-Importer/1.0"})
-          with urllib.request.urlopen(request, timeout=60) as response:
-              metadata = json.load(response)
+          metadata = None
+          metadata_error = None
+          for attempt in range(1, 6):
+              try:
+                  request = urllib.request.Request(metadata_url, headers={"User-Agent": "BlockmanGO-Resource-Importer/1.0"})
+                  with urllib.request.urlopen(request, timeout=90) as response:
+                      metadata = json.load(response)
+                  break
+              except Exception as error:
+                  metadata_error = error
+                  print(f"Archive.org metadata attempt {attempt}/5 failed: {error}", flush=True)
+                  if attempt < 5:
+                      time.sleep(min(30, attempt * 5))
+          if metadata is None:
+              raise SystemExit(f"Could not retrieve Archive.org metadata after 5 attempts: {metadata_error}")
 
           files = metadata.get("files", [])
           def norm(name):
@@ -516,6 +528,7 @@ jobs:
               "BedWars single mode (g1061)": lambda n: bool(re.match(r"g1061", Path(n).name, re.I)),
               "BedWars two-player mode (g1062)": lambda n: bool(re.match(r"g1062", Path(n).name, re.I)),
               "BedWars 4v4v4v4 mode (g1063)": lambda n: bool(re.match(r"g1063", Path(n).name, re.I)),
+              "BedWars 10v10 mode (g1065)": lambda n: bool(re.match(r"g1065", Path(n).name, re.I)),
               "Sky Block (g1048)": lambda n: bool(re.match(r"g1048", Path(n).name, re.I)),
               "SkyBlock Mining Area (g1049)": lambda n: bool(re.match(r"g1049", Path(n).name, re.I)),
               "Jail Break (g1014)": lambda n: bool(re.match(r"g1014", Path(n).name, re.I)) and "jail" in norm(n),
