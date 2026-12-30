@@ -17,6 +17,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 /** Installs the selected bundled minigame package into the native server's game directory. */
 public final class MinigameAssetInstaller {
@@ -59,11 +61,15 @@ public final class MinigameAssetInstaller {
             deleteTree(packageRoot);
             ensureDirectory(packageRoot);
             String[] children = context.getAssets().list(assetPath);
-            if (children == null || children.length == 0) {
-                throw new IOException("The APK does not contain " + assetPath
-                        + ". Rebuild with the minigame archive import enabled.");
+            Stats stats;
+            if (children != null && children.length > 0) {
+                // Development builds may keep the expanded asset tree.
+                stats = copyAssetTree(context.getAssets(), assetPath, packageRoot, packageRoot);
+            } else {
+                // Release builds bundle thousands of game files into one ZIP to
+                // avoid exhausting the legacy Gradle asset merger's heap.
+                stats = copyPackedAssetTree(context.getAssets(), assetPath, packageRoot);
             }
-            Stats stats = copyAssetTree(context.getAssets(), assetPath, packageRoot, packageRoot);
             packagedFiles = stats.files;
             packagedBytes = stats.bytes;
             if (packagedFiles == 0) {
@@ -128,6 +134,71 @@ public final class MinigameAssetInstaller {
             if (input != null) try { input.close(); } catch (IOException ignored) { }
         }
         throw new IOException("No package is registered for " + gameId + " in " + CATALOG + ".");
+    }
+
+    /**
+     * Copies one game package out of minigames-pack.zip. Only entries below the
+     * requested asset path are extracted, and canonical-path checks prevent ZIP
+     * entries from escaping the destination directory.
+     */
+    private static Stats copyPackedAssetTree(AssetManager assets, String assetPath, File destination)
+            throws IOException {
+        final String prefix = assetPath.endsWith("/") ? assetPath : assetPath + "/";
+        InputStream raw = null;
+        ZipInputStream zip = null;
+        Stats result = new Stats();
+        try {
+            raw = assets.open("minigames-pack.zip");
+            zip = new ZipInputStream(new BufferedInputStream(raw, BUFFER_SIZE));
+            ZipEntry entry;
+            byte[] buffer = new byte[BUFFER_SIZE];
+            while ((entry = zip.getNextEntry()) != null) {
+                String name = entry.getName();
+                if (entry.isDirectory() || name == null || !name.startsWith(prefix)) {
+                    zip.closeEntry();
+                    continue;
+                }
+                String relative = name.substring(prefix.length());
+                if (relative.length() == 0 || relative.startsWith("/") || relative.indexOf('\\\\') >= 0) {
+                    throw new IOException("Unsafe minigame ZIP entry: " + name);
+                }
+                String[] parts = relative.split("/");
+                for (String part : parts) {
+                    if (part.length() == 0 || ".".equals(part) || "..".equals(part)) {
+                        throw new IOException("Unsafe minigame ZIP entry: " + name);
+                    }
+                }
+                File target = new File(destination, relative).getCanonicalFile();
+                ensureChildOf(destination, target);
+                ensureDirectory(target.getParentFile());
+                OutputStream output = null;
+                long bytes = 0L;
+                try {
+                    output = new BufferedOutputStream(new FileOutputStream(target, false), BUFFER_SIZE);
+                    int read;
+                    while ((read = zip.read(buffer)) != -1) {
+                        output.write(buffer, 0, read);
+                        bytes += read;
+                    }
+                    output.flush();
+                } finally {
+                    closeQuietly(output);
+                }
+                result.files++;
+                result.bytes += bytes;
+                zip.closeEntry();
+            }
+        } catch (java.io.FileNotFoundException error) {
+            throw new IOException("The APK does not contain minigames-pack.zip. Rebuild with minigame archive import enabled.", error);
+        } finally {
+            closeQuietly(zip);
+            if (zip == null) closeQuietly(raw);
+        }
+        if (result.files == 0) {
+            throw new IOException("The APK does not contain package files below " + assetPath
+                    + " in minigames-pack.zip. Rebuild with the matching minigame archive imported.");
+        }
+        return result;
     }
 
     private static Stats copyAssetTree(AssetManager assets, String assetPath, File destination, File root)
