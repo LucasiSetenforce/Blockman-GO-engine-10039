@@ -1,5 +1,6 @@
 package com.sandboxol.blockmango;
 
+import android.content.Context;
 import android.net.Uri;
 import android.util.Log;
 
@@ -36,6 +37,8 @@ import java.util.zip.ZipInputStream;
  */
 public final class NativeMapPreloader {
     private static final String TAG = "NativeMapPreloader";
+    private static final String BUNDLED_JAILBREAK_MAP_ASSET = "local-maps/g1014.1706090787451.zip";
+    private static final String BUNDLED_JAILBREAK_MAP_NAME = "g1014.1706090787451";
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int READ_TIMEOUT_MS = 30000;
     private static final long MAX_ARCHIVE_BYTES = 768L * 1024L * 1024L;
@@ -124,6 +127,102 @@ public final class NativeMapPreloader {
         Log.i(TAG, "Staged map " + gameType + "/" + baseName + " for native server; root region files=" + regionCount);
         return new Result(gameType, baseName, url, extractedDirectory.getAbsolutePath(),
                 serverStageDirectory.getAbsolutePath(), regionCount);
+    }
+
+    /**
+     * Stages the checked-in JailBreak map bundle without requiring a user-supplied URL.
+     * The same checksum/path checks used for downloaded native maps are applied.
+     */
+    public static Result prepareBundled(Context context, String mapRootPath,
+                                        String resourceRootPath, String gameType) throws IOException {
+        if (context == null) throw new IOException("Android context is unavailable for the bundled JailBreak map.");
+        if (!"g1014".equals(gameType)) {
+            throw new IOException("The bundled native map is available only for g1014.");
+        }
+
+        final String sourceMarker = "asset:" + BUNDLED_JAILBREAK_MAP_ASSET;
+        final File mapRoot = ensureDirectory(new File(mapRootPath), "map cache root");
+        final File resourceRoot = ensureDirectory(new File(resourceRootPath), "engine resource root");
+        final File gameDirectory = ensureDirectory(new File(mapRoot, gameType), "JailBreak map cache");
+        final File archiveFile = new File(gameDirectory, BUNDLED_JAILBREAK_MAP_NAME + ".zip");
+        final File extractedDirectory = new File(gameDirectory, BUNDLED_JAILBREAK_MAP_NAME);
+        final File sourceMarkerFile = new File(gameDirectory, BUNDLED_JAILBREAK_MAP_NAME + ".source-url");
+        final File serverStageDirectory = new File(resourceRoot, gameType);
+        final File serverStageMarkerFile = new File(resourceRoot, ".native-map-stage-" + gameType + ".source-url");
+
+        // Always refresh the client-side ZIP from the packaged asset. This avoids
+        // leaving a user-modified or partially-written cache file for MapManager.
+        copyBundledAsset(context, archiveFile);
+        boolean cacheUsable = extractedDirectory.isDirectory()
+                && new File(extractedDirectory, "checksums.md5").isFile()
+                && sourceMarker.equals(readText(sourceMarkerFile));
+        if (cacheUsable) {
+            try {
+                verifyNativeChecksums(extractedDirectory);
+            } catch (IOException invalidCache) {
+                Log.w(TAG, "Discarding bundled JailBreak cache with failed checksums: "
+                        + invalidCache.getMessage());
+                cacheUsable = false;
+            }
+        }
+
+        if (!cacheUsable) {
+            deleteTree(extractedDirectory);
+            extractSafely(archiveFile, extractedDirectory);
+            File checksum = new File(extractedDirectory, "checksums.md5");
+            if (!checksum.isFile() || checksum.length() == 0L) {
+                deleteTree(extractedDirectory);
+                throw new IOException("The bundled JailBreak ZIP has no root checksums.md5 file.");
+            }
+            verifyNativeChecksums(extractedDirectory);
+            writeText(sourceMarkerFile, sourceMarker);
+        }
+
+        if (!sourceMarker.equals(readText(serverStageMarkerFile))
+                || !serverStageDirectory.isDirectory()) {
+            deleteTree(serverStageDirectory);
+            copyTree(extractedDirectory, serverStageDirectory);
+            writeText(serverStageMarkerFile, sourceMarker);
+        }
+
+        int regionCount = normalizeServerRegionLayout(serverStageDirectory);
+        Log.i(TAG, "Staged bundled JailBreak map; root region files=" + regionCount);
+        return new Result(gameType, BUNDLED_JAILBREAK_MAP_NAME, sourceMarker,
+                extractedDirectory.getAbsolutePath(), serverStageDirectory.getAbsolutePath(), regionCount);
+    }
+
+    private static void copyBundledAsset(Context context, File destination) throws IOException {
+        File parent = destination.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs() && !parent.isDirectory()) {
+            throw new IOException("Could not create bundled JailBreak map cache directory.");
+        }
+        InputStream input = null;
+        OutputStream output = null;
+        long totalBytes = 0L;
+        try {
+            input = new BufferedInputStream(context.getAssets().open(BUNDLED_JAILBREAK_MAP_ASSET), BUFFER_SIZE);
+            output = new BufferedOutputStream(new FileOutputStream(destination, false), BUFFER_SIZE);
+            byte[] buffer = new byte[BUFFER_SIZE];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                totalBytes += read;
+                if (totalBytes > MAX_ARCHIVE_BYTES) {
+                    throw new IOException("The bundled JailBreak map ZIP exceeds the archive safety limit.");
+                }
+                output.write(buffer, 0, read);
+            }
+            output.flush();
+            if (totalBytes == 0L) {
+                throw new IOException("The bundled JailBreak map ZIP is empty.");
+            }
+        } catch (IOException error) {
+            deleteTree(destination);
+            throw new IOException("Could not read the bundled JailBreak map asset '" 
+                    + BUNDLED_JAILBREAK_MAP_ASSET + "': " + error.getMessage(), error);
+        } finally {
+            closeQuietly(output);
+            closeQuietly(input);
+        }
     }
 
     private static String archiveBaseName(String rawUrl) throws IOException {
