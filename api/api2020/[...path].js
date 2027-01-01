@@ -37,8 +37,8 @@ module.exports = async function handler(req, res) {
 
   const rawPath = req.query && req.query.path;
   const segments = Array.isArray(rawPath) ? rawPath : [String(rawPath || "")];
-  const relativePath = segments.join("/").replace(/^\\/+|\\/+$/g, "");
-  const match = /^config\\/([A-Za-z0-9._-]+)$/.exec(relativePath);
+  const relativePath = segments.join("/").replace(/^\/+|\/+$/g, "");
+  const match = /^config\/([A-Za-z0-9._-]+)$/.exec(relativePath);
   if (!match || !ALLOWED_CONFIG_FILES.has(match[1])) {
     return res.status(404).json({ code: 0, message: "unknown_api2020_resource" });
   }
