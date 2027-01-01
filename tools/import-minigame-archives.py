@@ -56,11 +56,60 @@ def write_zip_contents(data: bytes, destination: Path, overwrite: bool) -> tuple
     return written, skipped
 
 
+def maybe_stage_native_jailbreak_map(data: bytes, archive_name: str,
+                                  overwrite: bool, totals: dict[str, int]) -> None:
+    """Preserve the checksummed g1014 Anvil map ZIP as an Android asset.
+
+    A normal minigame package can contain YAML/script files without being a
+    native world. Only a g1014 archive with the complete root config set,
+    checksums.md5, and root-level Anvil region files is staged as the bundled map.
+    """
+    if not re.search(r"g1014", Path(archive_name).name, re.IGNORECASE):
+        return
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            root_files = set()
+            for member in archive.infolist():
+                if member.is_dir():
+                    continue
+                normalized = member.filename.replace("\\\\", "/")
+                if len(PurePosixPath(normalized).parts) == 1:
+                    root_files.add(PurePosixPath(normalized).name.lower())
+    except (zipfile.BadZipFile, OSError):
+        return
+
+    required_root_files = {
+        "checksums.md5", "config.yml", "block.yml", "chest.yml",
+        "criminal.yml", "damage.yml", "door.yml", "location.yml",
+        "merchant.yml", "police.yml", "produce.yml", "ranknpc.yml",
+        "strongbox.yml", "transfergate.yml", "vehicle.yml"
+    }
+    has_root_regions = any(
+        re.fullmatch(r"r\\.-?[0-9]+\\.-?[0-9]+\\.mca", name, re.IGNORECASE)
+        for name in root_files
+    )
+    if not required_root_files.issubset(root_files) or not has_root_regions:
+        return
+
+    destination = APP_ASSETS / "local-maps" / "g1014.1706090787451.zip"
+    if destination.exists() and not overwrite:
+        totals["jailbreak_map_skipped"] += 1
+        print(f"[JailBreak native map] {archive_name}: preserved existing {destination}")
+        return
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_bytes(data)
+    totals["jailbreak_map_written"] += 1
+    print(f"[JailBreak native map] {archive_name}: staged {destination} ({len(data):,} bytes)")
+
+
 def process_archive_bytes(data: bytes, archive_name: str, root: Path,
                           overwrite: bool, totals: dict[str, int]) -> None:
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             members = archive.infolist()
+            maybe_stage_native_jailbreak_map(data, archive_name, overwrite, totals)
             if archive_name.lower().startswith("appres-"):
                 written, skipped = write_zip_contents(data, APP_ASSETS / "resources", overwrite)
                 totals["appres_written"] += written
@@ -142,7 +191,8 @@ def main() -> int:
     if not supplied:
         parser.error("supply at least one of --bedwars, --skyblock, or --jailbreak")
 
-    totals = {"appres_written": 0, "game_written": 0, "skipped": 0, "ignored": 0, "bad_zip": 0}
+    totals = {"appres_written": 0, "game_written": 0, "jailbreak_map_written": 0,
+              "jailbreak_map_skipped": 0, "skipped": 0, "ignored": 0, "bad_zip": 0}
     for label, path in supplied:
         if not path.is_file():
             parser.error(f"{label} archive not found: {path}")
