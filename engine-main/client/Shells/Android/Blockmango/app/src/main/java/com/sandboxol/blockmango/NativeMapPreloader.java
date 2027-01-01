@@ -140,7 +140,7 @@ public final class NativeMapPreloader {
             throw new IOException("The bundled native map is available only for g1014.");
         }
 
-        final String sourceMarker = "asset:" + BUNDLED_JAILBREAK_MAP_ASSET;
+        final String sourceMarker = "local://g1014.1706090787451.zip";
         final File mapRoot = ensureDirectory(new File(mapRootPath), "map cache root");
         final File resourceRoot = ensureDirectory(new File(resourceRootPath), "engine resource root");
         final File gameDirectory = ensureDirectory(new File(mapRoot, gameType), "JailBreak map cache");
