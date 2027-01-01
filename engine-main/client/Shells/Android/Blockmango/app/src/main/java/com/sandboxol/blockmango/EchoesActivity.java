@@ -708,7 +708,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
             String currency = item.optString("currency", "");
             String id = item.optString("id", "?");
             TextView row = new TextView(this);
-            row.setText(name + "\\n" + (resourceId.length() == 0 ? "Resource ID unavailable" : resourceId)
+            row.setText(name + "\n" + (resourceId.length() == 0 ? "Resource ID unavailable" : resourceId)
                     + "  ·  ID " + id + "  ·  " + price
                     + (currency.length() == 0 ? "" : " " + currency));
             row.setTextColor(Color.rgb(92, 63, 31));
