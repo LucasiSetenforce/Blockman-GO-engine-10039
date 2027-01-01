@@ -31,6 +31,7 @@ on:
       - main
       - diagnostic/trace-viewer-ui
       - feature/mapurls-profile-multiplayer
+      - integration/api-2020-jailbreak-economy-orientation
   workflow_dispatch:
     inputs:
       build_type:
@@ -478,7 +479,7 @@ jobs:
           find "$DEST" -type f | wc -l
 
       - name: Discover, download, and stage all minigame archives
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.event.inputs.import_minigames == 'true')
+        if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/integration/api-2020-jailbreak-economy-orientation' && contains(github.event.head_commit.message, '[full-integration]'))) ) || (github.event_name == 'workflow_dispatch' && github.event.inputs.import_minigames == 'true')
         working-directory: .
         run: |
           set -euo pipefail
@@ -643,6 +644,56 @@ jobs:
             echo "::warning::Jail Break game.json not found at conventional paths; listing staged g1014 files."
             find "$ASSETS/resources/Media/Scripts/Game" -type f 2>/dev/null \
               | grep -Ei "/g?1014/|/g?1014[^/]*/" | head -n 80 || true
+          fi
+
+          MAP_ASSET="$ASSETS/local-maps/g1014.1706090787451.zip"
+          if [ -s "$MAP_ASSET" ]; then
+            echo "=== Verify bundled native JailBreak map ==="
+            python3 - "$MAP_ASSET" <<'PY'
+          import hashlib, re, sys, zipfile
+          from pathlib import PurePosixPath
+          path = sys.argv[1]
+          with zipfile.ZipFile(path) as archive:
+              names = [name for name in archive.namelist() if not name.endswith("/")]
+              normalized = [name.replace("\\\\", "/") for name in names]
+              root_files = {PurePosixPath(name).name.lower() for name in normalized
+                            if len(PurePosixPath(name).parts) == 1}
+              required = {"checksums.md5", "config.yml", "block.yml", "chest.yml",
+                          "criminal.yml", "damage.yml", "door.yml", "location.yml",
+                          "merchant.yml", "police.yml", "produce.yml", "ranknpc.yml",
+                          "strongbox.yml", "transfergate.yml", "vehicle.yml"}
+              if not required.issubset(root_files):
+                  raise SystemExit("ERROR: bundled JailBreak map is missing root config files: "
+                                   + ", ".join(sorted(required - root_files)))
+              if not any(re.fullmatch(r"r\\.-?[0-9]+\\.-?[0-9]+\\.mca", name, re.I)
+                         for name in root_files):
+                  raise SystemExit("ERROR: bundled JailBreak ZIP contains no root Anvil region files.")
+              if "checksums.md5" not in archive.namelist():
+                  raise SystemExit("ERROR: bundled JailBreak ZIP has no root checksums.md5.")
+              expected = []
+              for line_number, raw in enumerate(archive.read("checksums.md5").decode("utf-8").splitlines(), 1):
+                  line = raw.strip()
+                  if not line:
+                      continue
+                  if (len(line) < 35 or not re.fullmatch(r"[a-fA-F0-9]{32}", line[:32])
+                          or line[32] != " " or line[33] not in (" ", "*")):
+                      raise SystemExit(f"ERROR: invalid checksums.md5 line {line_number}.")
+                  relative = line[34:].strip().replace("\\\\", "/")
+                  if not relative or relative == "checksums.md5" or relative in expected:
+                      raise SystemExit(f"ERROR: duplicate/invalid checksum path on line {line_number}.")
+                  if relative not in archive.namelist():
+                      raise SystemExit(f"ERROR: checksum target missing from ZIP: {relative}")
+                  actual = hashlib.md5(archive.read(relative)).hexdigest()
+                  if actual.lower() != line[:32].lower():
+                      raise SystemExit(f"ERROR: MD5 mismatch: {relative}")
+                  expected.append(relative)
+              if len(names) != len(expected) + 1:
+                  raise SystemExit("ERROR: ZIP file count does not match checksums.md5.")
+              print(f"Native JailBreak map checksum validation passed: {len(expected)} files.")
+          PY
+            unzip -t "$MAP_ASSET" | tail -n 2
+          else
+            echo "::warning::Native JailBreak map ZIP was not found in the imported Archive.org packages. The APK can build, but the bundled local g1014 route will show a clear startup error until a complete native map archive is staged."
           fi
 
       - name: Validate staged game resources and UI definitions
