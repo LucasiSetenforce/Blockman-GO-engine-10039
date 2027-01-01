@@ -73,7 +73,7 @@ def maybe_stage_native_jailbreak_map(data: bytes, archive_name: str,
             for member in archive.infolist():
                 if member.is_dir():
                     continue
-                normalized = member.filename.replace("\\\\", "/")
+                normalized = member.filename.replace("\\", "/")
                 if len(PurePosixPath(normalized).parts) == 1:
                     root_files.add(PurePosixPath(normalized).name.lower())
     except (zipfile.BadZipFile, OSError):
@@ -86,7 +86,7 @@ def maybe_stage_native_jailbreak_map(data: bytes, archive_name: str,
         "strongbox.yml", "transfergate.yml", "vehicle.yml"
     }
     has_root_regions = any(
-        re.fullmatch(r"r\\.-?[0-9]+\\.-?[0-9]+\\.mca", name, re.IGNORECASE)
+        re.fullmatch(r"r\.-?[0-9]+\.-?[0-9]+\.mca", name, re.IGNORECASE)
         for name in root_files
     )
     if not required_root_files.issubset(root_files) or not has_root_regions:
