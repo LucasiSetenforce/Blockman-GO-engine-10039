@@ -1,7 +1,11 @@
 package com.sandboxol.blockmango;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Build;
@@ -43,6 +47,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.Inet4Address;
+import java.net.NetworkInterface;
+import java.util.Enumeration;
 
 public class EchoesActivity extends Activity implements EchoesHelperListener {
     private static final String TAG = "EchoesActivity";
@@ -613,7 +620,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         root.addView(heading);
 
         TextView details = new TextView(this);
-        details.setText("Accounts and room listings use the configured Vercel API. Real shared gameplay connects directly to a native RakNet server on a VPS; Vercel does not relay game packets. A room without a configured server is only a saved lobby record.");
+        details.setText("Online rooms use the configured HTTPS API. You can also try direct JailBreak hosting over Wi-Fi: game packets go straight to the host phone over native RakNet UDP, not through Vercel. Internet access requires a publicly reachable native server.");
         details.setTextColor(Color.rgb(112, 77, 42));
         details.setTextSize(13);
         details.setPadding(0, dp(8), 0, dp(12));
@@ -658,6 +665,24 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
                 }
             });
         }
+
+        Button hostJailBreak = new Button(this);
+        hostJailBreak.setText("Host JailBreak on this phone (Wi-Fi)");
+        styleActionButton(hostJailBreak);
+        createModes.addView(hostJailBreak, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        hostJailBreak.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) { showJailBreakHostDialog(); }
+        });
+
+        Button joinJailBreak = new Button(this);
+        joinJailBreak.setText("Join JailBreak by IP:port");
+        styleActionButton(joinJailBreak);
+        createModes.addView(joinJailBreak, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        joinJailBreak.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) { showJailBreakJoinDialog(); }
+        });
 
         Button refresh = new Button(this);
         refresh.setText("Refresh room list");
@@ -845,6 +870,120 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         return true;
     }
 
+
+    private void showJailBreakHostDialog() {
+        final String localAddress = getLocalIpv4Address();
+        final String shareAddress = localAddress == null ? "" : localAddress + ":19130";
+        String message = localAddress == null
+                ? "The phone's Wi-Fi IPv4 address could not be detected. You can still try starting the host, but players need a reachable host:port."
+                : "Share this address with players on the same Wi-Fi:\n" + shareAddress
+                    + "\n\nThis phone will run the local native game server. Internet players need a reachable UDP endpoint; this app does not tunnel RakNet through Vercel.";
+        new AlertDialog.Builder(this)
+                .setTitle("Host JailBreak")
+                .setMessage(message)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Copy address & start", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) {
+                        if (localAddress != null) {
+                            ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                            if (clipboard != null) {
+                                clipboard.setPrimaryClip(ClipData.newPlainText("Blockman GO host", shareAddress));
+                            }
+                        }
+                        EchoesGLSurfaceView.setSelectedLocalGame("g1014", "g1014", "", mCurrentUsername);
+                        StartupTrace.mark("direct-host-jailbreak");
+                        android.widget.Toast.makeText(EchoesActivity.this,
+                                localAddress == null ? "Starting the JailBreak host." : "Host address copied. Starting JailBreak…",
+                                android.widget.Toast.LENGTH_LONG).show();
+                        startGameInitialization();
+                    }
+                })
+                .show();
+    }
+
+    private void showJailBreakJoinDialog() {
+        final EditText address = new EditText(this);
+        address.setSingleLine(true);
+        address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        address.setHint("192.168.1.20:19130");
+        new AlertDialog.Builder(this)
+                .setTitle("Join JailBreak")
+                .setMessage("Enter the host phone's IP address. Port 19130 is used when omitted. Both phones must have a compatible native server and map.")
+                .setView(address)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Connect", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) {
+                        joinJailBreakHost(address.getText().toString());
+                    }
+                })
+                .show();
+    }
+
+    private void joinJailBreakHost(String value) {
+        String address = value == null ? "" : value.trim();
+        if (address.length() == 0 || address.contains("/") || address.contains("\\")
+                || address.contains(" ") || address.contains("\t")) {
+            android.widget.Toast.makeText(this, "Enter a host IP or hostname.", android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        String host = address;
+        int port = 19130;
+        int colon = address.lastIndexOf(':');
+        if (colon >= 0) {
+            if (colon == 0 || colon == address.length() - 1 || address.indexOf(':') != colon) {
+                android.widget.Toast.makeText(this, "Use host:port, for example 192.168.1.20:19130.", android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            host = address.substring(0, colon).trim();
+            try {
+                port = Integer.parseInt(address.substring(colon + 1).trim());
+            } catch (NumberFormatException error) {
+                port = -1;
+            }
+        }
+
+        if (!host.matches("[A-Za-z0-9.-]{1,253}") || port < 1 || port > 65535) {
+            android.widget.Toast.makeText(this, "Enter a valid host and port.", android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        String mapUrl = MapUrlStore.get(this, "g1014");
+        boolean accepted = EchoesGLSurfaceView.setSelectedRemoteGame(
+                "g1014", "g1014", mapUrl, mCurrentUsername,
+                host, port, "direct-host-test", 1L);
+        if (!accepted) {
+            android.widget.Toast.makeText(this, "The host address was rejected.", android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        StartupTrace.mark("direct-join-jailbreak");
+        startGameInitialization();
+    }
+
+    private String getLocalIpv4Address() {
+        String fallback = null;
+        try {
+            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+            while (interfaces != null && interfaces.hasMoreElements()) {
+                NetworkInterface network = interfaces.nextElement();
+                if (!network.isUp() || network.isLoopback()) continue;
+                Enumeration<java.net.InetAddress> addresses = network.getInetAddresses();
+                while (addresses.hasMoreElements()) {
+                    java.net.InetAddress address = addresses.nextElement();
+                    if (!(address instanceof Inet4Address) || address.isLoopbackAddress()) continue;
+                    String ip = address.getHostAddress();
+                    String name = network.getName();
+                    if (name != null && name.toLowerCase(java.util.Locale.US).startsWith("wlan")) {
+                        return ip;
+                    }
+                    if (address.isSiteLocalAddress() && fallback == null) fallback = ip;
+                }
+            }
+        } catch (Exception error) {
+            Log.w(TAG, "Could not detect a Wi-Fi IPv4 address.", error);
+        }
+        return fallback;
+    }
 
     private void leaveActiveOnlineRoom() {
         final String roomId = mActiveOnlineRoomId;
