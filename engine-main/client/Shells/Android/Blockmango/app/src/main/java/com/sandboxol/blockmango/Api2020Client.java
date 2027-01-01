@@ -1,7 +1,9 @@
 package com.sandboxol.blockmango;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -58,7 +60,7 @@ public final class Api2020Client {
 
     public interface Callback {
         /** Called on a worker thread. Callers must dispatch UI work to the main thread. */
-        void onSuccess(String filename, JSONObject payload, int responseBytes);
+        void onSuccess(String filename, Object payload, int responseBytes);
         /** Called on a worker thread. */
         void onFailure(String filename, String message);
     }
@@ -118,11 +120,14 @@ public final class Api2020Client {
                     }
 
                     String jsonText = new String(bytes, Charset.forName("UTF-8"));
-                    JSONObject payload;
+                    Object payload;
                     try {
-                        payload = new JSONObject(jsonText);
+                        payload = new JSONTokener(jsonText).nextValue();
                     } catch (JSONException error) {
-                        throw new IOException("The API-2020 response was not a valid JSON object.");
+                        throw new IOException("The API-2020 response was not valid JSON.");
+                    }
+                    if (!(payload instanceof JSONObject) && !(payload instanceof JSONArray)) {
+                        throw new IOException("The API-2020 response must be a JSON object or array.");
                     }
                     callback.onSuccess(filename, payload, bytes.length);
                 } catch (Exception error) {
