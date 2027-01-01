@@ -40,7 +40,7 @@ import java.util.concurrent.Executors;
  * transaction endpoints and native avatar/model mapping.
  */
 public class Api2020CatalogActivity extends Activity {
-    private static final int MAX_ROWS = 100;
+    private static final int PAGE_SIZE = 60;
     private static final int MAX_ICON_BYTES = 2 * 1024 * 1024;
     private static final int MAX_ICON_DIMENSION = 96;
 
@@ -63,6 +63,15 @@ public class Api2020CatalogActivity extends Activity {
     private ProgressBar progress;
     private TextView status;
     private LinearLayout itemContainer;
+    private LinearLayout pagination;
+    private Button previousPageButton;
+    private Button nextPageButton;
+    private TextView pageIndicator;
+    private JSONArray currentEntries;
+    private Object currentPayload;
+    private String currentFilename = "";
+    private int currentResponseBytes = 0;
+    private int currentPage = 0;
     private String lastRequestedConfig = "";
     private int requestGeneration = 0;
 
@@ -127,6 +136,31 @@ public class Api2020CatalogActivity extends Activity {
         statusRow.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(statusRow);
 
+        pagination = new LinearLayout(this);
+        pagination.setOrientation(LinearLayout.HORIZONTAL);
+        pagination.setGravity(Gravity.CENTER_VERTICAL);
+        pagination.setVisibility(View.GONE);
+
+        previousPageButton = new Button(this);
+        previousPageButton.setText("‹ Prev");
+        styleButton(previousPageButton);
+        pagination.addView(previousPageButton, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
+
+        pageIndicator = new TextView(this);
+        pageIndicator.setTextColor(COLOR_DARK);
+        pageIndicator.setTextSize(12);
+        pageIndicator.setGravity(Gravity.CENTER);
+        pagination.addView(pageIndicator, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        nextPageButton = new Button(this);
+        nextPageButton.setText("Next ›");
+        styleButton(nextPageButton);
+        pagination.addView(nextPageButton, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
+        root.addView(pagination);
+
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(false);
         itemContainer = new LinearLayout(this);
@@ -157,6 +191,25 @@ public class Api2020CatalogActivity extends Activity {
 
         setContentView(root);
 
+        previousPageButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                if (currentPage > 0) {
+                    currentPage--;
+                    renderCurrentPage();
+                }
+            }
+        });
+        nextPageButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                int pageCount = currentEntries == null ? 0
+                        : (currentEntries.length() + PAGE_SIZE - 1) / PAGE_SIZE;
+                if (currentPage + 1 < pageCount) {
+                    currentPage++;
+                    renderCurrentPage();
+                }
+            }
+        });
+
         configSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 loadSelectedConfig(false);
@@ -179,6 +232,10 @@ public class Api2020CatalogActivity extends Activity {
         lastRequestedConfig = filename;
         final int generation = ++requestGeneration;
 
+        currentEntries = null;
+        currentPayload = null;
+        currentPage = 0;
+        pagination.setVisibility(View.GONE);
         itemContainer.removeAllViews();
         progress.setVisibility(View.VISIBLE);
         reloadButton.setEnabled(false);
@@ -186,7 +243,7 @@ public class Api2020CatalogActivity extends Activity {
 
         Api2020Client.fetchConfig(filename, new Api2020Client.Callback() {
             @Override
-            public void onSuccess(final String responseFilename, final JSONObject payload, final int responseBytes) {
+            public void onSuccess(final String responseFilename, final Object payload, final int responseBytes) {
                 mainHandler.post(new Runnable() {
                     @Override public void run() {
                         if (isFinishing() || generation != requestGeneration) return;
@@ -214,35 +271,65 @@ public class Api2020CatalogActivity extends Activity {
         });
     }
 
-    private void renderPayload(String filename, JSONObject payload, int responseBytes) {
+    private void renderPayload(String filename, Object payload, int responseBytes) {
+        currentFilename = filename;
+        currentPayload = payload;
+        currentResponseBytes = responseBytes;
+        currentPage = 0;
+        if (payload instanceof JSONArray) {
+            currentEntries = (JSONArray) payload;
+        } else if (payload instanceof JSONObject) {
+            currentEntries = findArray((JSONObject) payload, 0);
+        } else {
+            currentEntries = null;
+        }
+        renderCurrentPage();
+    }
+
+    private void renderCurrentPage() {
         itemContainer.removeAllViews();
-        JSONArray entries = findArray(payload, 0);
-        if (entries == null) {
-            status.setText(filename + " loaded (" + formatBytes(responseBytes) + "), but no catalog array was found.");
-            addInfoCard("Configuration response", truncate(payload.toString(), 5000));
+        if (currentEntries == null) {
+            pagination.setVisibility(View.GONE);
+            if (currentPayload instanceof JSONObject) {
+                JSONObject object = (JSONObject) currentPayload;
+                status.setText(currentFilename + " loaded (" + formatBytes(currentResponseBytes)
+                        + "); no catalog array was found.");
+                addInfoCard("Configuration response", truncate(object.toString(), 5000));
+            } else {
+                status.setText("The API returned no browsable entries for " + currentFilename + ".");
+                addInfoCard("No catalog entries", "This configuration is not a list of items.");
+            }
             return;
         }
 
-        int visible = Math.min(entries.length(), MAX_ROWS);
-        status.setText("Loaded " + entries.length() + " entries · showing " + visible
-                + " · " + formatBytes(responseBytes));
-        if (entries.length() == 0) {
-            addInfoCard("Empty catalog", "The API returned an empty list for " + filename + ".");
+        int total = currentEntries.length();
+        if (total == 0) {
+            pagination.setVisibility(View.GONE);
+            status.setText(currentFilename + " loaded (" + formatBytes(currentResponseBytes)
+                    + "), but the catalog is empty.");
+            addInfoCard("Empty catalog", "The API returned an empty list for " + currentFilename + ".");
             return;
         }
 
-        for (int index = 0; index < visible; index++) {
-            Object value = entries.opt(index);
+        int pageCount = (total + PAGE_SIZE - 1) / PAGE_SIZE;
+        currentPage = Math.max(0, Math.min(currentPage, pageCount - 1));
+        int start = currentPage * PAGE_SIZE;
+        int end = Math.min(start + PAGE_SIZE, total);
+        status.setText("Loaded " + total + " entries · " + formatBytes(currentResponseBytes));
+        pagination.setVisibility(pageCount > 1 ? View.VISIBLE : View.GONE);
+        pageIndicator.setText("Page " + (currentPage + 1) + "/" + pageCount
+                + " · " + (start + 1) + "–" + end);
+        previousPageButton.setEnabled(currentPage > 0);
+        nextPageButton.setEnabled(currentPage + 1 < pageCount);
+
+        for (int index = start; index < end; index++) {
+            Object value = currentEntries.opt(index);
             if (value instanceof JSONObject) {
                 addCatalogItem((JSONObject) value, index);
             } else {
-                addInfoCard("Entry " + (index + 1), value == null ? "null" : String.valueOf(value));
+                addInfoCard("Entry " + (index + 1),
+                        value == null ? "null" : String.valueOf(value));
             }
-        }
-        if (entries.length() > MAX_ROWS) {
-            addInfoCard("More entries", "This screen displays the first " + MAX_ROWS
-                    + " rows to keep older Android devices responsive. The source returned "
-                    + entries.length() + " entries.");
         }
     }
 
