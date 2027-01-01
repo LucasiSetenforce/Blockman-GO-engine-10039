@@ -20,13 +20,20 @@
             android:installLocation="preferExternal"
             android:label="@string/app_name"
             android:largeHeap="true"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="portrait"
             android:theme="@android:style/Theme.Holo.Light.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+
+        <activity
+            android:name="com.sandboxol.blockmango.Api2020CatalogActivity"
+            android:configChanges="orientation|screenSize"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Holo.Light.NoActionBar" />
 
         <!--
           In-process game server. Runs in a background thread on UDP 127.0.0.1:19130.
