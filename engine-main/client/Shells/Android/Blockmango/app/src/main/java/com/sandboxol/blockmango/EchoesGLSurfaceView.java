@@ -15,6 +15,7 @@ import com.sandboxol.web.Dispatch;
 import com.sandboxol.web.EnterMiniGameTask;
 import com.sandboxol.web.ResetMiniGameTask;
 
+import java.io.IOException;
 import java.util.Timer;
 import java.util.TimerTask;
 
@@ -123,6 +124,7 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
     // The local game server is UDP/RakNet; it does not implement this HTTP API.
     // Keep requests off the legacy production backend until a compatible local API exists.
     private static final String LOCAL_API_STUB_URL = "http://127.0.0.1:1";
+    private static final String LOCAL_JAILBREAK_MAP_URL = "local://g1014.1706090787451.zip";
 
     // How long to wait for the in-process server to finish booting (engine
     // init + block registry + spawn chunk worldgen) before connecting anyway
@@ -432,10 +434,9 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
         this.height = nHeight;
 
         if (selectedRemoteMode && selectedRemoteAddress.length() > 0) {
-            // Authenticated lobby metadata supplies the native UDP endpoint.
-            // Gameplay packets go directly from this device to the VPS; Vercel
-            // only hosts account/room HTTP endpoints and is not the UDP transport.
-            Dispatch remoteDispatch = new Dispatch();
+            // Remote gameplay packets go directly to the configured native server.
+            // Vercel is used for account/room HTTP APIs only, never for RakNet UDP.
+            final Dispatch remoteDispatch = new Dispatch();
             remoteDispatch.gAddr = selectedRemoteAddress;
             remoteDispatch.name = selectedLocalPlayerName;
             remoteDispatch.userId = selectedRemoteUserId;
@@ -447,7 +448,35 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
             remoteDispatch.mapUrl = selectedLocalMapUrl;
             Log.i("EchoesGLSurfaceView", "Connecting to configured remote native server: "
                     + selectedRemoteAddress + " game=" + selectedLocalGameType);
-            onEnterMiniGame(1, remoteDispatch);
+
+            final boolean stageBundledJailBreakMap = "g1014".equals(selectedLocalGameType)
+                    && selectedLocalMapUrl.length() == 0;
+            if (stageBundledJailBreakMap) {
+                new Thread(new Runnable() {
+                    @Override public void run() {
+                        try {
+                            NativeMapPreloader.Result prepared = NativeMapPreloader.prepareBundled(
+                                    getContext(), mapPath, rootPath, selectedLocalGameType);
+                            if (!prepared.hasAnvilRegionData()) {
+                                throw new IOException("The bundled JailBreak map contains no native Anvil region files.");
+                            }
+                            remoteDispatch.mapUrl = LOCAL_JAILBREAK_MAP_URL;
+                        } catch (Exception error) {
+                            Log.e("EchoesGLSurfaceView", "Could not stage bundled JailBreak map for remote play", error);
+                            final String message = error.getMessage() == null
+                                    ? "Could not prepare the bundled JailBreak map." : error.getMessage();
+                            final Context context = getContext();
+                            if (context instanceof EchoesActivity) {
+                                ((EchoesActivity) context).onLocalMapStartupFailed(message);
+                            }
+                            return;
+                        }
+                        onEnterMiniGame(1, remoteDispatch);
+                    }
+                }, "BundledJailBreakRemoteMapStage").start();
+            } else {
+                onEnterMiniGame(1, remoteDispatch);
+            }
             return;
         }
 
@@ -485,7 +514,9 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
             final String nativeMapRoot = mapPath;
             final int serverPort = LOCAL_SERVER_PORT;
             final String selectedMapUrl = selectedLocalMapUrl;
-            final String selectedGameTypeForServer = selectedMapUrl.length() > 0
+            final boolean useBundledJailBreakMap = "g1014".equals(selectedLocalGameType)
+                    && selectedMapUrl.length() == 0;
+            final String selectedGameTypeForServer = selectedMapUrl.length() > 0 || useBundledJailBreakMap
                     ? selectedLocalGameType : "g_local";
 
             // Map files have to be ready before Server::init chooses its mapDir.
@@ -494,20 +525,26 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
             new Thread(new Runnable() {
                 @Override
                 public void run() {
-                    if (selectedMapUrl.length() > 0) {
+                    if (selectedMapUrl.length() > 0 || useBundledJailBreakMap) {
                         try {
-                            NativeMapPreloader.Result prepared = NativeMapPreloader.prepareAndStage(
-                                    nativeMapRoot, workDir, selectedLocalGameType, selectedMapUrl);
+                            NativeMapPreloader.Result prepared;
+                            if (useBundledJailBreakMap) {
+                                prepared = NativeMapPreloader.prepareBundled(
+                                        getContext(), nativeMapRoot, workDir, selectedLocalGameType);
+                            } else {
+                                prepared = NativeMapPreloader.prepareAndStage(
+                                        nativeMapRoot, workDir, selectedLocalGameType, selectedMapUrl);
+                            }
                             android.util.Log.i("EchoesGLSurfaceView", prepared.describeChunkSource());
                             if (!prepared.hasAnvilRegionData()) {
-                                throw new java.io.IOException(prepared.describeChunkSource()
-                                        + " The local server uses Anvil region storage, so this archive cannot be used as its static world without conversion.");
+                                throw new IOException(prepared.describeChunkSource()
+                                        + " The local server requires native Anvil region data for this map.");
                             }
                         } catch (Exception error) {
                             android.util.Log.e("EchoesGLSurfaceView", "Native map preparation failed", error);
                             final String message = error.getMessage() == null
                                     ? "Could not prepare the selected map archive." : error.getMessage();
-                            final android.content.Context context = getContext();
+                            final Context context = getContext();
                             if (context instanceof EchoesActivity) {
                                 ((EchoesActivity) context).onLocalMapStartupFailed(message);
                             } else {
@@ -573,7 +610,8 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
                     localDispatch.mapId = selectedLocalMapId;
                     // Native MapManager reuses the prevalidated cache and verifies
                     // checksums before resource loading.
-                    localDispatch.mapUrl = selectedMapUrl;
+                    localDispatch.mapUrl = useBundledJailBreakMap
+                            ? LOCAL_JAILBREAK_MAP_URL : selectedMapUrl;
                     onEnterMiniGame(1, localDispatch);
                 }
             }, "LocalMapAndServerBootstrap").start();
