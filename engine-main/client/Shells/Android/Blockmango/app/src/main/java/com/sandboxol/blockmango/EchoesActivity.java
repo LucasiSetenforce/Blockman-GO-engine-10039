@@ -2,6 +2,7 @@ package com.sandboxol.blockmango;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
@@ -101,6 +102,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        forcePortrait();
         toggleHideBar();
         getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(new View.OnSystemUiVisibilityChangeListener() {
             @Override
@@ -119,6 +121,14 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         // imply that the original online services are available.
         StartupTrace.mark("show-startup-loading-screen");
         showLoadingScreen();
+    }
+
+    private void forcePortrait() {
+        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+    }
+
+    private void forceLandscape() {
+        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
     }
 
     private int dp(float value) {
@@ -154,6 +164,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void showLoadingScreen() {
+        forcePortrait();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
@@ -200,6 +211,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void showAuthScreen() {
+        forcePortrait();
         final int cream = Color.rgb(255, 232, 190);
         final int green = Color.rgb(30, 196, 96);
         LinearLayout page = new LinearLayout(this);
@@ -400,6 +412,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void showMainMenu(final String username) {
+        forcePortrait();
         mCurrentUsername = username == null || username.length() == 0 ? "Player" : username;
         final int cream = Color.rgb(244, 202, 151);
         final int green = Color.rgb(43, 157, 111);
@@ -438,7 +451,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         quick.setGravity(Gravity.CENTER);
         quick.setPadding(dp(8), dp(12), dp(8), dp(12));
         quick.setBackground(roundedBackground(Color.rgb(38, 169, 119), Color.TRANSPARENT));
-        String[] quickLabels = {"Games", "Events", "VIP", "More"};
+        String[] quickLabels = {"Games", "Shop", "Events", "VIP", "More"};
         for (String label : quickLabels) {
             final String actionLabel = label;
             TextView item = new TextView(this);
@@ -452,6 +465,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
             item.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
                     if ("Games".equals(actionLabel)) showMainMenu(mCurrentUsername);
+                    else if ("Shop".equals(actionLabel)) startActivity(new Intent(EchoesActivity.this, Api2020CatalogActivity.class));
                     else if ("Events".equals(actionLabel)) showFeatureScreen("Events", "No live events provider is configured in this standalone build yet.");
                     else if ("VIP".equals(actionLabel)) showFeatureScreen("VIP", "VIP purchases are disabled until server-validated store products are connected to the GCubes wallet.");
                     else showProfileScreen();
@@ -585,6 +599,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void showMultiplayerScreen() {
+        forcePortrait();
         final LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(16), dp(16), dp(16));
@@ -845,6 +860,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void showFeatureScreen(String title, String detail) {
+        forcePortrait();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(20), dp(18), dp(20));
@@ -869,6 +885,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void showProfileScreen() {
+        forcePortrait();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(18), dp(18), dp(18));
@@ -1006,6 +1023,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void showModePicker(final String family, final String[] labels, final String[] gameTypes) {
+        forcePortrait();
         final int cream = Color.rgb(255, 232, 190);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -1085,6 +1103,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void startGameInitialization() {
+        forceLandscape();
         // singleton reference initialize.
         s_mainActivity = this;
 
@@ -1107,10 +1126,13 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     // ===========================================================
     @Override
     protected void onResume() {
-        if (mGLSurfaceView != null)
-            this.mGLSurfaceView.onResume();
         super.onResume();
-
+        if (mGLSurfaceView != null) {
+            forceLandscape();
+            this.mGLSurfaceView.onResume();
+        } else {
+            forcePortrait();
+        }
     }
 
     // Callback for configuration changes the activity handles itself
@@ -1118,6 +1140,8 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     public void onConfigurationChanged(Configuration config) {
         Log.d(TAG, "onConfigurationChanged");
         super.onConfigurationChanged(config);
+        if (mGLSurfaceView != null) forceLandscape();
+        else forcePortrait();
     }
 
     @Override
@@ -1163,6 +1187,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         }
 
         mReturningToMainMenu = true;
+        forcePortrait();
         try {
             stopGcubesHud();
             leaveActiveOnlineRoom();
