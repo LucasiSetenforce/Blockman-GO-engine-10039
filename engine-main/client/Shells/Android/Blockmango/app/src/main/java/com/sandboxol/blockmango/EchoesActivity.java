@@ -101,6 +101,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        requestPortraitOrientation();
         toggleHideBar();
         getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(new View.OnSystemUiVisibilityChangeListener() {
             @Override
@@ -119,6 +120,16 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         // imply that the original online services are available.
         StartupTrace.mark("show-startup-loading-screen");
         showLoadingScreen();
+    }
+
+    /** Lock app screens to portrait; gameplay explicitly switches to landscape. */
+    private void requestPortraitOrientation() {
+        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+    }
+
+    /** Called only when the native game view is about to be initialized. */
+    private void requestGameplayLandscapeOrientation() {
+        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
     }
 
     private int dp(float value) {
@@ -154,6 +165,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void showLoadingScreen() {
+        requestPortraitOrientation();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
@@ -200,6 +212,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void showAuthScreen() {
+        requestPortraitOrientation();
         final int cream = Color.rgb(255, 232, 190);
         final int green = Color.rgb(30, 196, 96);
         LinearLayout page = new LinearLayout(this);
@@ -400,6 +413,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void showMainMenu(final String username) {
+        requestPortraitOrientation();
         mCurrentUsername = username == null || username.length() == 0 ? "Player" : username;
         final int cream = Color.rgb(244, 202, 151);
         final int green = Color.rgb(43, 157, 111);
@@ -463,6 +477,17 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         quickParams.setMargins(dp(10), dp(10), dp(10), dp(8));
         root.addView(quick, quickParams);
+
+        Button skinCatalogButton = new Button(this);
+        skinCatalogButton.setText("Wardrobe · API-2020 skin catalog");
+        styleActionButton(skinCatalogButton);
+        LinearLayout.LayoutParams skinCatalogParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        skinCatalogParams.setMargins(dp(10), dp(2), dp(10), dp(8));
+        root.addView(skinCatalogButton, skinCatalogParams);
+        skinCatalogButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) { showSkinCatalogScreen(); }
+        });
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
@@ -530,7 +555,180 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
 
+    /**
+     * Read-only browser for the API-2020 catalog supplied with the integration ZIP.
+     * This displays catalog metadata; it does not pretend to purchase or equip clothes.
+     */
+    private void showSkinCatalogScreen() {
+        requestPortraitOrientation();
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(14), dp(12), dp(14), dp(12));
+        root.setBackgroundColor(Color.rgb(244, 202, 151));
+
+        Button back = new Button(this);
+        back.setText("‹  Back to lobby");
+        styleActionButton(back);
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) { showMainMenu(mCurrentUsername); }
+        });
+        root.addView(back);
+
+        TextView heading = makeHeading("API-2020 Skin Catalog", 23);
+        heading.setTextColor(Color.rgb(105, 56, 22));
+        heading.setPadding(0, dp(12), 0, dp(4));
+        root.addView(heading);
+
+        TextView note = new TextView(this);
+        note.setText("Catalog metadata from Mahin's API-2020 data. Purchases, inventory writes and equipping 3D clothes still require working authenticated backend endpoints and renderer hooks.");
+        note.setTextColor(Color.rgb(112, 77, 42));
+        note.setTextSize(12);
+        note.setPadding(0, 0, 0, dp(8));
+        root.addView(note);
+
+        final EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setHint("Search name or resourceId");
+        search.setTextColor(Color.rgb(100, 72, 34));
+        search.setHintTextColor(Color.rgb(174, 139, 84));
+        search.setPadding(dp(12), dp(7), dp(12), dp(7));
+        search.setBackground(roundedBackground(Color.rgb(255, 237, 204), Color.rgb(177, 146, 97)));
+        root.addView(search, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+
+        final TextView status = new TextView(this);
+        status.setText("Loading the API-2020 catalog...");
+        status.setTextColor(Color.rgb(105, 56, 22));
+        status.setTextSize(12);
+        status.setPadding(0, dp(8), 0, dp(6));
+        root.addView(status);
+
+        ScrollView scroll = new ScrollView(this);
+        final LinearLayout itemList = new LinearLayout(this);
+        itemList.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(itemList);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        setContentView(root);
+
+        final java.util.ArrayList<JSONObject> items = new java.util.ArrayList<JSONObject>();
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                renderSkinCatalogItems(items, value == null ? "" : value.toString(), itemList, status);
+            }
+            @Override public void afterTextChanged(android.text.Editable value) { }
+        });
+
+        final String baseUrl;
+        String configuredBase = BuildConfig.STANDALONE_API_BASE_URL;
+        if (configuredBase == null || !configuredBase.trim().toLowerCase(java.util.Locale.US).startsWith("https://")) {
+            configuredBase = "https://blockman-go-engine-10039.vercel.app";
+        }
+        baseUrl = configuredBase.trim().replaceAll("/+$", "");
+        final String endpoint = baseUrl + "/api/api2020/config/allskin.json";
+
+        new Thread(new Runnable() {
+            @Override public void run() {
+                java.net.HttpURLConnection connection = null;
+                try {
+                    connection = (java.net.HttpURLConnection) new java.net.URL(endpoint).openConnection();
+                    connection.setRequestMethod("GET");
+                    connection.setConnectTimeout(15000);
+                    connection.setReadTimeout(20000);
+                    connection.setRequestProperty("Accept", "application/json");
+                    int responseCode = connection.getResponseCode();
+                    if (responseCode < 200 || responseCode >= 300) {
+                        throw new java.io.IOException("API-2020 HTTP " + responseCode);
+                    }
+
+                    java.io.BufferedReader reader = new java.io.BufferedReader(
+                            new java.io.InputStreamReader(connection.getInputStream(), "UTF-8"));
+                    StringBuilder payloadText = new StringBuilder();
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        payloadText.append(line);
+                        if (payloadText.length() > 12 * 1024 * 1024) {
+                            throw new java.io.IOException("Catalog response is too large.");
+                        }
+                    }
+                    reader.close();
+
+                    JSONObject payload = new JSONObject(payloadText.toString());
+                    org.json.JSONArray data = payload.optJSONArray("data");
+                    if (data == null) throw new org.json.JSONException("Missing data array.");
+
+                    final java.util.ArrayList<JSONObject> loaded = new java.util.ArrayList<JSONObject>();
+                    for (int i = 0; i < data.length(); i++) {
+                        JSONObject item = data.optJSONObject(i);
+                        if (item != null) loaded.add(item);
+                    }
+
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            if (isFinishing()) return;
+                            items.clear();
+                            items.addAll(loaded);
+                            renderSkinCatalogItems(items, search.getText().toString(), itemList, status);
+                        }
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            if (isFinishing()) return;
+                            status.setText("Catalog unavailable. Check the Vercel deployment and the API-2020 upstream.");
+                        }
+                    });
+                } finally {
+                    if (connection != null) connection.disconnect();
+                }
+            }
+        }, "Api2020SkinCatalog").start();
+    }
+
+    private void renderSkinCatalogItems(java.util.ArrayList<JSONObject> items, String query,
+                                        LinearLayout container, TextView status) {
+        if (items.isEmpty()) return;
+        container.removeAllViews();
+        String normalizedQuery = query == null ? "" : query.trim().toLowerCase(java.util.Locale.US);
+        int matches = 0;
+        int shown = 0;
+
+        for (JSONObject item : items) {
+            String name = item.optString("name", "Unnamed item");
+            String resourceId = item.optString("resourceId", "");
+            String searchable = (name + " " + resourceId).toLowerCase(java.util.Locale.US);
+            if (normalizedQuery.length() > 0 && !searchable.contains(normalizedQuery)) continue;
+
+            matches++;
+            if (shown >= 60) continue;
+
+            String price = item.optString("price", "0");
+            String currency = item.optString("currency", "");
+            String id = item.optString("id", "?");
+            TextView row = new TextView(this);
+            row.setText(name + "\n" + (resourceId.length() == 0 ? "Resource ID unavailable" : resourceId)
+                    + "  ·  ID " + id + "  ·  " + price
+                    + (currency.length() == 0 ? "" : " " + currency));
+            row.setTextColor(Color.rgb(92, 63, 31));
+            row.setTextSize(13);
+            row.setPadding(dp(12), dp(10), dp(12), dp(10));
+            row.setBackground(roundedBackground(Color.rgb(255, 232, 190), Color.rgb(210, 170, 114)));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            params.topMargin = dp(6);
+            container.addView(row, params);
+            shown++;
+        }
+
+        status.setText("API-2020 catalog · " + items.size() + " items · " + matches
+                + " matches · showing " + shown + (matches > shown ? " (first 60)" : ""));
+    }
+
+
     private void showMapUrlDialog(final String gameType, String label) {
+        requestPortraitOrientation();
         final EditText urlInput = new EditText(this);
         urlInput.setSingleLine(true);
         urlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
@@ -585,6 +783,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void showMultiplayerScreen() {
+        requestPortraitOrientation();
         final LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(16), dp(16), dp(16));
@@ -845,6 +1044,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void showFeatureScreen(String title, String detail) {
+        requestPortraitOrientation();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(20), dp(18), dp(20));
@@ -869,6 +1069,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void showProfileScreen() {
+        requestPortraitOrientation();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(18), dp(18), dp(18));
@@ -1006,6 +1207,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void showModePicker(final String family, final String[] labels, final String[] gameTypes) {
+        requestPortraitOrientation();
         final int cream = Color.rgb(255, 232, 190);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -1085,6 +1287,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void startGameInitialization() {
+        requestGameplayLandscapeOrientation();
         // singleton reference initialize.
         s_mainActivity = this;
 
@@ -1185,6 +1388,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
             } catch (Throwable error) {
                 Log.w(TAG, "Could not stop the local server while returning to the lobby: " + error.getMessage());
             }
+            requestPortraitOrientation();
             showMainMenu(mCurrentUsername);
         } finally {
             mReturningToMainMenu = false;

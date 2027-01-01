@@ -10,6 +10,12 @@ This folder contains a small Vercel Functions API for the standalone engine. It 
 
 Responses use `{ "code": 1, "data": ... }` where practical to align with the server-side ManorRequest parser. The health endpoint uses `{ "ok": true, ... }`.
 
+## API-2020 catalog proxy
+
+The API-2020 ZIP supplied for this project contains read-only JSON catalog data (including `allskin.json`, `Decoration.json`, `skin1.json` through `skin10.json`, and event/sign-in configs). The app exposes the whitelisted files through `GET /api/api2020/config/<filename>.json`; the proxy only allows known JSON names and forwards to the upstream Render service described by that ZIP. The Android lobby includes a searchable catalog browser backed by `allskin.json`.
+
+This is catalog access, not a complete wardrobe/economy implementation: the JSON bundle does not provide authenticated purchase mutations, inventory persistence, or a working 3D equip pipeline. Those require compatible account/economy contracts plus renderer-side equipment handling. The ZIP's broad catch-all Vercel rewrite is intentionally not copied because it would shadow this repository's existing API routes.
+
 ## Important limitations
 
 - These routes are an initial API foundation, not a complete implementation of the original game's private backend or InnerAPI.
