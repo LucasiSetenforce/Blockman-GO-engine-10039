@@ -78,6 +78,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     private boolean mRegisterMode = false;
     private String mCurrentUsername = "Player";
     private boolean mReturningToMainMenu = false;
+    private boolean mGameplayOrientationActive = false;
     private TextView mGcubesHud;
     private Handler mGcubesHudHandler;
     private Runnable mGcubesHudRefreshRunnable;
@@ -124,10 +125,12 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     }
 
     private void forcePortrait() {
+        mGameplayOrientationActive = false;
         setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
     }
 
     private void forceLandscape() {
+        mGameplayOrientationActive = true;
         setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
     }
 
@@ -1127,12 +1130,9 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     @Override
     protected void onResume() {
         super.onResume();
-        if (mGLSurfaceView != null) {
-            forceLandscape();
-            this.mGLSurfaceView.onResume();
-        } else {
-            forcePortrait();
-        }
+        if (mGameplayOrientationActive) forceLandscape();
+        else forcePortrait();
+        if (mGLSurfaceView != null) this.mGLSurfaceView.onResume();
     }
 
     // Callback for configuration changes the activity handles itself
@@ -1140,7 +1140,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     public void onConfigurationChanged(Configuration config) {
         Log.d(TAG, "onConfigurationChanged");
         super.onConfigurationChanged(config);
-        if (mGLSurfaceView != null) forceLandscape();
+        if (mGameplayOrientationActive) forceLandscape();
         else forcePortrait();
     }
 
@@ -1158,7 +1158,11 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         // rebuild the Java main-menu hierarchy without finishing the Activity.
         exitingView.exitGame(new Runnable() {
             @Override public void run() {
-                returnToMainMenu();
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        returnToMainMenu();
+                    }
+                });
             }
         });
     }
