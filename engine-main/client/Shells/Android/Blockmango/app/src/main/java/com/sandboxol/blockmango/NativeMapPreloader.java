@@ -421,7 +421,8 @@ public final class NativeMapPreloader {
                 }
                 String expected = line.substring(0, 32).toLowerCase(Locale.US);
                 if (!expected.matches("[a-f0-9]{32}") ||
-                        line.charAt(32) != ' ' || line.charAt(33) != ' ') {
+                        line.charAt(32) != ' ' ||
+                        (line.charAt(33) != ' ' && line.charAt(33) != '*')) {
                     throw new IOException("Invalid MD5 entry separator or digest on line " + lineNumber + ".");
                 }
                 String relative = normalizeEntryName(line.substring(34).trim()).replace('\\', '/');
