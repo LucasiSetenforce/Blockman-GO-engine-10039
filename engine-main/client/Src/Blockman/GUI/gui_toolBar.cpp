@@ -220,6 +220,43 @@ namespace BLOCKMAN
 	void gui_toolBar::onUpdate(ui32 nTimeElapse)
 	{
 		structColor(getWindow<GUIStaticText>("ToolBar-Player-List-Munber-Value"), m_listUserInfo.size(), m_totalMember);
+		// Keep the GCube panel at its resource-defined position and size. Place
+		// the JailBreak money panel immediately to its right, using the GCube's
+		// rendered bounds so the legacy negative UDim does not make them overlap.
+		auto moneyPanel = getWindow("ToolBar-Currency-Money");
+		auto diamondPanel = getWindow("ToolBar-Currency-Diamond");
+		auto currencyParent = moneyPanel ? moneyPanel->GetParent() : nullptr;
+		if (moneyPanel && diamondPanel && currencyParent && diamondPanel->GetParent() == currencyParent)
+		{
+			const ERect& diamondRect = diamondPanel->GetUnclippedOuterRect();
+			const ERect& parentRect = currencyParent->GetUnclippedOuterRect();
+			const Real diamondLeft = diamondRect.left < diamondRect.right ? diamondRect.left : diamondRect.right;
+			const Real diamondRight = diamondRect.right > diamondRect.left ? diamondRect.right : diamondRect.left;
+			const Real diamondTop = diamondRect.top < diamondRect.bottom ? diamondRect.top : diamondRect.bottom;
+			const Real diamondWidth = diamondRight - diamondLeft;
+			const Real diamondHeight = diamondRect.bottom >= diamondRect.top
+				? diamondRect.bottom - diamondRect.top : diamondRect.top - diamondRect.bottom;
+			const Real moneyX = diamondRight - parentRect.left + 4.0f;
+			const Real moneyY = diamondTop - parentRect.top;
+			if (moneyPanel->GetHorizontalAlignment() != HA_LEFT)
+				moneyPanel->SetHorizontalAlignment(HA_LEFT);
+			if (moneyPanel->GetVerticalAlignment() != VA_TOP)
+				moneyPanel->SetVerticalAlignment(VA_TOP);
+			const URect& moneyArea = moneyPanel->GetArea();
+			const UVector2 moneySize = moneyArea.getSize();
+			if (moneyArea.d_min.d_x.d_scale != 0.0f
+				|| moneyArea.d_min.d_x.d_offset != moneyX
+				|| moneyArea.d_min.d_y.d_scale != 0.0f
+				|| moneyArea.d_min.d_y.d_offset != moneyY
+				|| moneySize.d_x.d_scale != 0.0f
+				|| moneySize.d_x.d_offset != diamondWidth
+				|| moneySize.d_y.d_scale != 0.0f
+				|| moneySize.d_y.d_offset != diamondHeight)
+			{
+				moneyPanel->SetArea(UDim(0.0f, moneyX), UDim(0.0f, moneyY),
+					UDim(0.0f, diamondWidth), UDim(0.0f, diamondHeight));
+			}
+		}
 		auto player = Blockman::Instance() ? Blockman::Instance()->m_pPlayer : nullptr;
 		if (m_checkBoxMap[ViewId::APP_SHOP] && Blockman::Instance()->getWorld()->getShop())
 		{
@@ -228,15 +265,17 @@ namespace BLOCKMAN
 
 		if (player)
 		{
+			const bool isJailBreak = GameClient::CGame::Instance()
+				&& GameClient::CGame::Instance()->getGameType() == "g1014";
 			getWindow<GUIStaticImage>("ToolBar-Currency-Diamond-Icon")->SetImage(UICommon::getCurrencyIconByType(1).c_str());
 			Wallet * wallet = player->m_wallet;
 			if (wallet)
 			{
-				getWindow("ToolBar-Currency-Money")->SetVisible(wallet->getCurrency() >= 0);
+				getWindow("ToolBar-Currency-Money")->SetVisible(isJailBreak && wallet->getCurrency() >= 0);
 				getWindow("ToolBar-Currency-Money-Value")->SetText(StringUtil::ToString(wallet->getCurrency()).c_str());
 				getWindow<GUIStaticImage>("ToolBar-Currency-Money-Icon")->SetImage(UICommon::getCurrencyIcon().c_str());
 				getWindow("ToolBar-Currency-Diamond")->SetVisible(wallet->getDiamonds() >= 0);
-				getWindow("ToolBar-Currency-Diamond-Value")->SetText(("GCube: " + StringUtil::ToString(wallet->getDiamonds())).c_str());
+				getWindow("ToolBar-Currency-Diamond-Value")->SetText(StringUtil::ToString(wallet->getDiamonds()).c_str());
 			}
 			else
 			{
