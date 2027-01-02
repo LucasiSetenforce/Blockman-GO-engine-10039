@@ -1,20 +1,15 @@
 # JailBreak and GCube integration
 
-The client toolbar's diamond wallet display is labeled **GCube**. It reads `Wallet::getDiamonds()`, so the number updates from the existing server wallet packet instead of being a client-only override.
+The native toolbar reads GCubes from `Wallet::getDiamonds()` and updates from the server wallet packet. The old Java-only “GCube Local Profile” overlay is not used.
 
-The original JailBreak Lua source is under `engine-res-main/Script/g1001_g1030/JailBreak/src`; shared `base.*` Lua modules are under `engine-res-main/Script/Common`. The existing role-choice GUI in `Media/GUI/UI/JailBreakRoleChoice.json` is used by those scripts.
+The JailBreak Lua module is under `engine-res-main/Script/g1001_g1030/JailBreak/src`; shared Lua modules are under `engine-res-main/Script/Common/base`. The Android app includes the JailBreak map archive `local-maps/g1014.1706090787451.zip`. On a local JailBreak launch, the app stages the client map archive and extracts the server-side region data into `blockman-go-local-g1014` on first use.
 
-`ScriptMain.lua` enables `JailBreakLocalMode`. In that profile, role selection gets default level-one data in memory, and DB/Redis persistence and rank requests are skipped. Set the flag to `false` only when the server has the original DB/Redis services and game data endpoints configured.
+`ScriptMain.lua` enables `JailBreakLocalMode`. Role selection uses default level-one data in memory, and DB/Redis persistence and rank requests are skipped. The local test profile initializes the GCube/gold wallet and handles shop purchases without a remote purchase API. The JailBreak cash refill is guarded by `JailBreakLocalMode`; these test balances are not a persistent or production economy.
 
-## Start the Windows server
+## Direct UDP multiplayer
 
-Run `tools/run-jailbreak-local.ps1` with the built `GameServer.exe` and a `res/client` folder containing `map/<MapName>` and the engine runtime resources. The map folder must be named by `-MapName`, and must contain the JailBreak map's complete YAML config set. The script checks the required files before starting.
+The native host listens on UDP port 19130. Direct host/join sends native RakNet traffic; Vercel does not relay UDP game packets. The optional UDP Port Changer requests a router/carrier mapping only when UPnP, PCP or NAT-PMP is supported. A successful mapping does not guarantee that the host is reachable.
 
-```powershell
-.\tools\run-jailbreak-local.ps1 `
-  -ServerExe 'D:\path\to\GameServer.exe' `
-  -MapRoot 'D:\path\to\res\client' `
-  -MapName 'm101'
-```
+## WebSocket prototype
 
-The Windows config parser now accepts `testgamedatadir` so this profile can locate the map folder. The linked engine checkout has the JailBreak client UI and Lua, but does not include the map-specific YAML files. The local `games\g1003\res\map\m101` folder was checked and currently has only `config.yml`; it is missing the role, location, shop, and other configs, so the complete game cannot start until the full JailBreak map data is supplied.
+`web-multiplayer/` relays JSON state messages between clients in a room, but it is not wired to the native RakNet game state and does not by itself synchronize avatars or game actions. It lacks production authentication, authorization, persistence and rate limiting; do not expose it publicly as-is.

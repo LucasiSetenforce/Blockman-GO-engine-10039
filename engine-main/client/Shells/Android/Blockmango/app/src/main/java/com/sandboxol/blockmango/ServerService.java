@@ -125,7 +125,9 @@ public class ServerService extends Service {
 
                 File worldDir = new File(workDir, "world");
                 if (!worldDir.exists()) worldDir.mkdirs();
-                File gameDir = new File(workDir, gameType.equals("g_local") ? "blockman-go-local" : gameType);
+                String gameDirectoryName = "g_local".equals(gameType) ? "blockman-go-local"
+                        : ("g1014".equals(gameType) ? "blockman-go-local-g1014" : gameType);
+                File gameDir = new File(workDir, gameDirectoryName);
                 if (!gameDir.exists()) gameDir.mkdirs();
 
                 nativeServerStart(port, workDir, seed, gameType);

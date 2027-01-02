@@ -1,0 +1,17 @@
+{
+  "name": "blockmango-web-multiplayer-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Room-code WebSocket relay and browser bridge prototype for Blockman GO",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "ws": "^8.18.3"
+  }
+}

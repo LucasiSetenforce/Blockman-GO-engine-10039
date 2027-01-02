@@ -116,7 +116,9 @@ void serverThreadMain()
                 RoomGameConfig cfg;
                 const std::string selectedGameType = g_serverGameType.empty() ? "g_local" : g_serverGameType;
                 const bool hasNativeMapRoute = selectedGameType != "g_local";
-                const std::string serverGameName = hasNativeMapRoute ? selectedGameType : "blockman-go-local";
+                const std::string serverGameName = selectedGameType == "g1014"
+                        ? "blockman-go-local-g1014"
+                        : (hasNativeMapRoute ? selectedGameType : "blockman-go-local");
                 cfg.gameId = selectedGameType;
                 cfg.gameName = serverGameName;
                 cfg.gameIp = "0.0.0.0";
@@ -139,9 +141,9 @@ void serverThreadMain()
                         : "";
                 cfg.testScriptDir = "";
                 cfg.testScriptCommonDir = "";
-                // The Android process still advertises a single local player.
-                // Remote multiplayer needs a separately deployed native RakNet server.
-                cfg.maxPlayers = 1;
+                // Generic local worlds stay single-player; the JailBreak direct UDP
+                // host accepts up to eight native clients when its endpoint is reachable.
+                cfg.maxPlayers = selectedGameType == "g1014" ? 8 : 1;
                 cfg.mapID = hasNativeMapRoute ? selectedGameType : "";
                 cfg.userConfig = "users.json";
                 cfg.propAddr = "http://127.0.0.1:1";   // stub: connection refused
