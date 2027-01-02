@@ -417,11 +417,16 @@ public final class NativeMapPreloader {
                     throw new IOException("Invalid checksums.md5 line " + lineNumber + ".");
                 }
                 String expected = line.substring(0, 32).toLowerCase(Locale.US);
-                if (!expected.matches("[a-f0-9]{32}") ||
-                        line.charAt(32) != ' ' || line.charAt(33) != ' ') {
+                // Accept the common md5sum manifest variants:
+                // "<digest>  <path>", "<digest> *<path>", and "<digest> <path>".
+                // Some map archives are generated on Windows and use a single
+                // separator; the digest itself is still strictly validated.
+                if (!expected.matches("[a-f0-9]{32}") || line.charAt(32) != ' ') {
                     throw new IOException("Invalid MD5 entry separator or digest on line " + lineNumber + ".");
                 }
-                String relative = normalizeEntryName(line.substring(34).trim()).replace('\\', '/');
+                int pathStart = (line.length() > 33 &&
+                        (line.charAt(33) == ' ' || line.charAt(33) == '*')) ? 34 : 33;
+                String relative = normalizeEntryName(line.substring(pathStart).trim()).replace('\\', '/');
                 if (relative.length() == 0 || "checksums.md5".equals(relative) ||
                         !expectedFiles.add(relative)) {
                     throw new IOException("Invalid or duplicate checksum path on line " + lineNumber + ".");
