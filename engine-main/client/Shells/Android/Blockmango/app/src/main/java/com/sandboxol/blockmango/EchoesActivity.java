@@ -77,10 +77,6 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     private boolean mRegisterMode = false;
     private String mCurrentUsername = "Player";
     private boolean mReturningToMainMenu = false;
-    private TextView mGcubesHud;
-    private Handler mGcubesHudHandler;
-    private Runnable mGcubesHudRefreshRunnable;
-    private volatile boolean mGcubesHudActive = false;
     private volatile String mActiveOnlineRoomId = "";
 
 
@@ -1192,18 +1188,6 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         card.addView(open, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        if (defaultGameType != null && defaultGameType.matches("g[0-9]{3,5}")) {
-            Button mapUrlButton = new Button(this);
-            mapUrlButton.setText(MapUrlStore.get(this, defaultGameType).length() > 0 ? "Edit Map URL" : "Set Map URL");
-            styleActionButton(mapUrlButton);
-            mapUrlButton.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View view) {
-                    showMapUrlDialog(defaultGameType, title);
-                }
-            });
-            card.addView(mapUrlButton, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        }
     }
 
     private void showModePicker(final String family, final String[] labels, final String[] gameTypes) {
@@ -1256,15 +1240,6 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
                 }
             });
 
-            Button mapUrl = new Button(this);
-            mapUrl.setText("Map URL");
-            styleActionButton(mapUrl);
-            modeRow.addView(mapUrl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            mapUrl.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View view) {
-                    showMapUrlDialog(gameType, family + " / " + label);
-                }
-            });
         }
         setContentView(root);
     }
@@ -1367,7 +1342,6 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
 
         mReturningToMainMenu = true;
         try {
-            stopGcubesHud();
             leaveActiveOnlineRoom();
             EchoesGLSurfaceView oldView = mGLSurfaceView;
             if (oldView != null) {
@@ -1412,7 +1386,6 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
     @Override
     protected void onDestroy() {
         Log.d(TAG, "onDestroy");
-        stopGcubesHud();
         if (mGLSurfaceView != null) {
             mGLSurfaceView.releaseToMainMenu();
         }
@@ -1482,26 +1455,6 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         mVersionTextView.setText("");
         mFrameLayout.addView(mVersionTextView);
 
-        // Native in-game wallet HUD. It remains hidden under the loading splash
-        // until RemoveLoadingView() is called after engine startup.
-        mGcubesHud = new TextView(this);
-        mGcubesHud.setTextColor(Color.WHITE);
-        mGcubesHud.setTextSize(14);
-        mGcubesHud.setTypeface(Typeface.DEFAULT_BOLD);
-        mGcubesHud.setPadding(dp(12), dp(7), dp(12), dp(7));
-        mGcubesHud.setBackground(roundedBackground(Color.argb(210, 26, 51, 42), Color.rgb(174, 218, 66)));
-        mGcubesHud.setText("GCubes · syncing");
-        mGcubesHud.setVisibility(View.GONE);
-        FrameLayout.LayoutParams walletParams = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.RIGHT);
-        walletParams.setMargins(dp(10), dp(10), dp(10), dp(10));
-        mFrameLayout.addView(mGcubesHud, walletParams);
-        mGcubesHudHandler = new Handler();
-        mGcubesHudRefreshRunnable = new Runnable() {
-            @Override public void run() { refreshGcubesHud(); }
-        };
-
         // Set framelayout as the content view
         setContentView(mFrameLayout);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -1530,73 +1483,11 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         if (mTextView != null) mFrameLayout.removeView(mTextView);
         if (mImageView != null) mFrameLayout.removeView(mImageView);
         if (mVersionTextView != null) mFrameLayout.removeView(mVersionTextView);
-        if (mGcubesHud != null) {
-            mGcubesHud.setVisibility(View.VISIBLE);
-            startGcubesHud();
-        }
     }
 
     public void addLoadingView() {
         if (mFrameLayout == null || mImageView == null) return;
-        stopGcubesHud();
-        if (mGcubesHud != null) mGcubesHud.setVisibility(View.GONE);
         mFrameLayout.addView(mImageView);
-    }
-
-    private void startGcubesHud() {
-        mGcubesHudActive = true;
-        if (mGcubesHudHandler != null && mGcubesHudRefreshRunnable != null) {
-            mGcubesHudHandler.removeCallbacks(mGcubesHudRefreshRunnable);
-            mGcubesHudHandler.post(mGcubesHudRefreshRunnable);
-        }
-    }
-
-    private void stopGcubesHud() {
-        mGcubesHudActive = false;
-        if (mGcubesHudHandler != null && mGcubesHudRefreshRunnable != null) {
-            mGcubesHudHandler.removeCallbacks(mGcubesHudRefreshRunnable);
-        }
-    }
-
-    private void refreshGcubesHud() {
-        if (!mGcubesHudActive || mGcubesHud == null) return;
-        if (!OnlineSessionStore.isOnline(this) || !OnlineAccountClient.isConfigured()) {
-            mGcubesHud.setText("GCubes · local profile");
-            scheduleGcubesHudRefresh();
-            return;
-        }
-
-        final String token = OnlineSessionStore.getToken(this);
-        new Thread(new Runnable() {
-            @Override public void run() {
-                final org.json.JSONObject balanceData = OnlineAccountClient.fetchBalance(token);
-                runOnUiThread(new Runnable() {
-                    @Override public void run() {
-                        if (!mGcubesHudActive || mGcubesHud == null) return;
-                        if (balanceData != null) {
-                            OnlineSessionStore.updateGcubes(EchoesActivity.this,
-                                    balanceData.optInt("amount", -1));
-                        }
-                        int cached = OnlineSessionStore.getGcubes(EchoesActivity.this);
-                        if (balanceData != null && cached >= 0) {
-                            mGcubesHud.setText("GCubes · " + cached);
-                        } else if (cached >= 0) {
-                            mGcubesHud.setText("GCubes · " + cached + " (offline)");
-                        } else {
-                            mGcubesHud.setText("GCubes · unavailable");
-                        }
-                        scheduleGcubesHudRefresh();
-                    }
-                });
-            }
-        }, "InGameWalletRefresh").start();
-    }
-
-    private void scheduleGcubesHudRefresh() {
-        if (mGcubesHudActive && mGcubesHudHandler != null && mGcubesHudRefreshRunnable != null) {
-            mGcubesHudHandler.removeCallbacks(mGcubesHudRefreshRunnable);
-            mGcubesHudHandler.postDelayed(mGcubesHudRefreshRunnable, 20000L);
-        }
     }
 
     public String getRootPath() {
