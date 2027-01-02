@@ -1051,6 +1051,12 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
             while (interfaces != null && interfaces.hasMoreElements()) {
                 NetworkInterface network = interfaces.nextElement();
                 if (!network.isUp() || network.isLoopback()) continue;
+                String interfaceName = network.getName() == null
+                        ? "" : network.getName().toLowerCase(java.util.Locale.US);
+                // Cellular providers also use 100.64.0.0/10 (CGNAT). Only
+                // consider an apparent VPN/Tailscale interface to avoid
+                // showing the mobile carrier's non-routable address as a host.
+                if (!interfaceName.contains("tailscale") && !interfaceName.startsWith("tun")) continue;
                 Enumeration<java.net.InetAddress> addresses = network.getInetAddresses();
                 while (addresses.hasMoreElements()) {
                     java.net.InetAddress address = addresses.nextElement();
