@@ -288,6 +288,15 @@ function GamePlayer:subMoney(money)
 end
 
 function GamePlayer:onMoneyChange()
+    -- Unlimited test cash is explicitly local-only; never top up a real online wallet.
+    if JailBreakLocalMode and not self.refillingLocalMoney then
+        local currentMoney = self:getCurrency()
+        if currentMoney < 9999999999 then
+            self.refillingLocalMoney = true
+            self:setCurrency(9999999999)
+            self.refillingLocalMoney = false
+        end
+    end
     self.money = self:getCurrency()
     self:showGameData()
 end

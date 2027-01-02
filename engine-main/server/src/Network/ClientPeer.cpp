@@ -516,6 +516,21 @@ void ClientPeer::reloadBullet()
 
 void ClientPeer::loadUserMoney()
 {
+	// The in-process Android server has no remote wallet service. Give local
+	// test accounts enough GCubes to exercise shop purchases. This branch is
+	// isolated from hosted/networked wallet loading below.
+	if (!Server::Instance()->getEnableRoom() && Server::Instance()->getConfig().gameType == "g1014")
+	{
+		auto player = getEntityPlayer();
+		if (!player || !player->m_wallet)
+			return;
+		player->m_wallet->setDiamonds(99999999);
+		player->m_wallet->setGolds(1000);
+		player->setCurrency(0);
+		ServerNetwork::Instance()->getSender()->sendInitMoney(getRakssid(), 99999999, 1000);
+		return;
+	}
+
 	String url = getHttpUrl();
 	if (url.length() == 0)
 	{
@@ -574,7 +589,7 @@ void ClientPeer::loadUserMoney()
 void ClientPeer::buyGoods(i32 groupIndex, i32 goodsIndex, i32 goodsId)
 {
 	String url = getHttpUrl();
-	if (url.length() == 0)
+	if ((Server::Instance()->getEnableRoom() || Server::Instance()->getConfig().gameType != "g1014") && url.length() == 0)
 	{
 		LordLogError("buy goods error: url is null");
 		return;
@@ -642,6 +657,36 @@ void ClientPeer::buyGoods(i32 groupIndex, i32 goodsIndex, i32 goodsId)
 	shop->buyGoods(groupIndex, goodsIndex);
 	if (goods.coinId <= 2)
 	{
+		// Local test mode has no purchase endpoint. Complete supported shop
+		// purchases against the in-memory wallet rather than leaving the HUD
+		// and shop waiting for an HTTP response that cannot exist offline.
+		if (!Server::Instance()->getEnableRoom() && Server::Instance()->getConfig().gameType == "g1014")
+		{
+			auto player = getEntityPlayer();
+			if (!player || !player->m_wallet)
+			{
+				shop->resumeBuyGoods(groupIndex, goodsIndex);
+				return;
+			}
+			const i64 balance = player->m_wallet->getMoneyByCoinId(goods.coinId);
+			if (balance < price)
+			{
+				shop->resumeBuyGoods(groupIndex, goodsIndex);
+				ServerNetwork::Instance()->getSender()->sendShoppingResult(getRakssid(), 3, "not enough money");
+				return;
+			}
+			if (goods.coinId == 1) player->m_wallet->setDiamonds(balance - price);
+			else if (goods.coinId == 2) player->m_wallet->setGolds(balance - price);
+			if (goods.itemId >= 10000)
+				player->addCurrency(goods.itemNum);
+			else if (isAddItem.value && SCRIPT_EVENT::PlayerBuyGoodsAddItemEvent::invoke(getRakssid(), goods.itemId, goods.itemNum, goods.itemMeta))
+				player->addItem(goods.itemId, goods.itemNum, goods.itemMeta);
+			ServerNetwork::Instance()->getSender()->sendInitMoney(getRakssid(), player->m_wallet->getDiamonds(), player->m_wallet->getGolds());
+			SCRIPT_EVENT::PlayerBuyGoodsSuccessEvent::invoke(getRakssid(), group.getCategory(), goods.itemId);
+			ServerNetwork::Instance()->getSender()->sendShoppingResult(getRakssid(), 6, "success");
+			ServerNetwork::Instance()->getSender()->notifyGetItem(getRakssid(), goods.itemId, goods.itemMeta, goods.itemNum);
+			return;
+		}
 		HttpRequest::buyGoods(url, price, m_platformUserId, groupIndex, goodsIndex, isAddItem.value,
 			[](i64 platformUserId, String result, i32 groupIndex, i32 goodsIndex, bool isAddItem, bool isSuccess) {
 			Shop* shop = Server::Instance()->getWorld()->getShop();

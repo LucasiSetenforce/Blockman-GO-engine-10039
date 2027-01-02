@@ -204,6 +204,12 @@ struct HostApi
 		Server::Instance()->setGameType(gameType);
 	}
 
+	static String getServerWorkDir()
+	{
+		const RoomGameConfig config = Server::Instance()->getConfig();
+		return config.testGameDataDir.c_str();
+	}
+
 	static void sendPlayerTeamInfo(String result)
 	{
 		rapidjson::Document* doc = new rapidjson::Document;

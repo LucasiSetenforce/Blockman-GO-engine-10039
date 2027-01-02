@@ -17,6 +17,10 @@ import com.sandboxol.web.ResetMiniGameTask;
 
 import java.util.Timer;
 import java.util.TimerTask;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 
 import javax.microedition.khronos.opengles.GL10;
 
@@ -61,12 +65,26 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
     private static volatile String selectedRemoteAddress = "";
     private static volatile String selectedRemoteToken = "";
     private static volatile long selectedRemoteUserId = 1L;
+    private static volatile String directServerAddress = "";
+    private static final long DIRECT_SESSION_USER_ID = Math.max(2L,
+            java.util.UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE);
+    private static final String LOCAL_MAP_ASSET_ROOT = "local-maps/";
+    private static final String JAILBREAK_MAP_ZIP = "g1014.1706090787451.zip";
+
+    public static void setDirectServerAddress(String address) {
+        directServerAddress = address == null ? "" : address.trim();
+    }
+
+    private static String jailbreakLocalMapUrl() {
+        return "local://" + JAILBREAK_MAP_ZIP;
+    }
 
     public static void setSelectedLocalGame(String gameType, String mapId) {
         setSelectedLocalGame(gameType, mapId, "", "Player");
     }
 
     public static void setSelectedLocalGame(String gameType, String mapId, String mapUrl, String playerName) {
+        directServerAddress = "";
         selectedRemoteMode = false;
         selectedRemoteAddress = "";
         selectedRemoteToken = "";
@@ -118,6 +136,51 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
         if (trimmed.length() == 0) return "Player";
         return trimmed.length() > 24 ? trimmed.substring(0, 24) : trimmed;
     }
+    /** Stages only JailBreak's checked-in map archive; no other minigame is touched. */
+    private void stageJailBreakMap(String workDir, String clientMapPath, boolean stageServer) throws IOException {
+        File clientMapDir = new File(clientMapPath, "g1014");
+        if (!clientMapDir.isDirectory() && !clientMapDir.mkdirs()) {
+            throw new IOException("Could not create JailBreak client map directory: " + clientMapDir);
+        }
+
+        File extractedClientMap = new File(clientMapDir,
+                JAILBREAK_MAP_ZIP.substring(0, JAILBREAK_MAP_ZIP.length() - 4));
+        deleteJailBreakMapTree(extractedClientMap);
+        File clientZip = new File(clientMapDir, JAILBREAK_MAP_ZIP);
+        if (clientZip.exists() && !clientZip.delete()) {
+            throw new IOException("Could not replace the JailBreak map archive: " + clientZip);
+        }
+        try (InputStream input = getContext().getAssets().open(LOCAL_MAP_ASSET_ROOT + JAILBREAK_MAP_ZIP);
+             FileOutputStream output = new FileOutputStream(clientZip)) {
+            byte[] buffer = new byte[32768];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+        }
+
+        if (!stageServer) return;
+        File serverMapDir = new File(workDir, "blockman-go-local-g1014");
+        File marker = new File(serverMapDir, ".bundled-map-v4");
+        if (marker.isFile()) return;
+        deleteJailBreakMapTree(serverMapDir);
+        if (!serverMapDir.mkdirs() && !serverMapDir.isDirectory()) {
+            throw new IOException("Could not create JailBreak server map directory: " + serverMapDir);
+        }
+        SpeedChunkLoader.stageArchive(getContext(),
+                LOCAL_MAP_ASSET_ROOT + JAILBREAK_MAP_ZIP, serverMapDir, false);
+        if (!marker.createNewFile()) {
+            throw new IOException("Could not mark staged JailBreak map: " + marker);
+        }
+    }
+
+    private void deleteJailBreakMapTree(File file) throws IOException {
+        if (!file.exists()) return;
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) deleteJailBreakMapTree(child);
+        }
+        if (!file.delete()) throw new IOException("Could not remove stale JailBreak map data: " + file);
+    }
+
     private static final int LOCAL_SERVER_PORT = 19130;
     // Fail-fast placeholder for native InnerAPI calls in standalone mode.
     // The local game server is UDP/RakNet; it does not implement this HTTP API.
@@ -451,6 +514,37 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
             return;
         }
 
+        final String directAddress = directServerAddress;
+        if (directAddress.length() > 0) {
+            if ("g1014".equals(selectedLocalGameType)) {
+                try {
+                    stageJailBreakMap(strRootPath, mapPath, false);
+                } catch (IOException error) {
+                    android.util.Log.e("EchoesGLSurfaceView", "Could not stage JailBreak map for direct join", error);
+                    final android.content.Context context = getContext();
+                    if (context instanceof EchoesActivity) {
+                        ((EchoesActivity) context).onLocalMapStartupFailed("Could not prepare the JailBreak map: " + error.getMessage());
+                    }
+                    return;
+                }
+            }
+            Dispatch directDispatch = new Dispatch();
+            directDispatch.gAddr = directAddress;
+            directDispatch.name = selectedLocalPlayerName;
+            directDispatch.userId = DIRECT_SESSION_USER_ID;
+            directDispatch.signature = "direct-host-test";
+            directDispatch.timestamp = System.currentTimeMillis() / 1000L;
+            directDispatch.gameType = selectedLocalGameType;
+            directDispatch.mapName = selectedLocalMapId;
+            directDispatch.mapId = selectedLocalMapId;
+            directDispatch.mapUrl = "g1014".equals(selectedLocalGameType)
+                    ? jailbreakLocalMapUrl() : selectedLocalMapUrl;
+            Log.i("EchoesGLSurfaceView", "Connecting to direct native host " + directAddress
+                    + " game=" + selectedLocalGameType);
+            onEnterMiniGame(1, directDispatch);
+            return;
+        }
+
         if (LOCAL_MODE) {
             // ---- Standalone local mode (no PC, no external tools) ----
             // Instead of calling the matchmaking HTTP services, we:
@@ -485,8 +579,10 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
             final String nativeMapRoot = mapPath;
             final int serverPort = LOCAL_SERVER_PORT;
             final String selectedMapUrl = selectedLocalMapUrl;
-            final String selectedGameTypeForServer = selectedMapUrl.length() > 0
+            final String selectedGameTypeForServer = ("g1014".equals(selectedLocalGameType) || selectedMapUrl.length() > 0)
                     ? selectedLocalGameType : "g_local";
+            final String effectiveMapUrl = "g1014".equals(selectedLocalGameType)
+                    ? jailbreakLocalMapUrl() : selectedMapUrl;
 
             // Map files have to be ready before Server::init chooses its mapDir.
             // Downloading only after the client connects would leave the server
@@ -494,7 +590,27 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
             new Thread(new Runnable() {
                 @Override
                 public void run() {
-                    if (selectedMapUrl.length() > 0) {
+                    if ("g1014".equals(selectedLocalGameType)) {
+                        try {
+                            stageJailBreakMap(workDir, nativeMapRoot, true);
+                        } catch (Exception error) {
+                            android.util.Log.e("EchoesGLSurfaceView", "JailBreak map staging failed", error);
+                            final String message = error.getMessage() == null
+                                    ? "Could not prepare the JailBreak map." : error.getMessage();
+                            final android.content.Context context = getContext();
+                            if (context instanceof EchoesActivity) {
+                                ((EchoesActivity) context).onLocalMapStartupFailed(message);
+                            } else {
+                                post(new Runnable() {
+                                    @Override public void run() {
+                                        android.widget.Toast.makeText(getContext(), message,
+                                                android.widget.Toast.LENGTH_LONG).show();
+                                    }
+                                });
+                            }
+                            return;
+                        }
+                    } else if (selectedMapUrl.length() > 0) {
                         try {
                             NativeMapPreloader.Result prepared = NativeMapPreloader.prepareAndStage(
                                     nativeMapRoot, workDir, selectedLocalGameType, selectedMapUrl);
@@ -573,7 +689,7 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
                     localDispatch.mapId = selectedLocalMapId;
                     // Native MapManager reuses the prevalidated cache and verifies
                     // checksums before resource loading.
-                    localDispatch.mapUrl = selectedMapUrl;
+                    localDispatch.mapUrl = effectiveMapUrl;
                     onEnterMiniGame(1, localDispatch);
                 }
             }, "LocalMapAndServerBootstrap").start();

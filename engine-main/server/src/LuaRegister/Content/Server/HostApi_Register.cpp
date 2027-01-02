@@ -28,6 +28,7 @@ _CLASSREGISTER_AddStaticMember(changeCommodityList, HostApi::changeCommodityList
 _CLASSREGISTER_AddStaticMember(sendBedDestroy, HostApi::sendBedDestroy)
 _CLASSREGISTER_AddStaticMember(sendRespawnCountDown, HostApi::sendRespawnCountDown)
 _CLASSREGISTER_AddStaticMember(setServerGameType, HostApi::setServerGameType)
+_CLASSREGISTER_AddStaticMember(getServerWorkDir, HostApi::getServerWorkDir)
 _CLASSREGISTER_AddStaticMember(sendPlayerTeamInfo, HostApi::sendPlayerTeamInfo)
 _CLASSREGISTER_AddStaticMember(changePlayerTeam, HostApi::changePlayerTeam)
 _CLASSREGISTER_AddStaticMember(setMaxInventorySize, HostApi::setMaxInventorySize)
