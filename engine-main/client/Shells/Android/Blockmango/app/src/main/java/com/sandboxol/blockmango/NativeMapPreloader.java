@@ -412,8 +412,12 @@ public final class NativeMapPreloader {
             int lineNumber = 0;
             while ((line = reader.readLine()) != null) {
                 lineNumber++;
+                // UTF-8 BOMs occasionally appear in manifests generated on Windows.
+                if (lineNumber == 1 && line.length() > 0 && line.charAt(0) == '\uFEFF') {
+                    line = line.substring(1);
+                }
                 if (line.trim().length() == 0) continue;
-                if (line.length() < 35) {
+                if (line.length() < 34) {
                     throw new IOException("Invalid checksums.md5 line " + lineNumber + ".");
                 }
                 String expected = line.substring(0, 32).toLowerCase(Locale.US);
