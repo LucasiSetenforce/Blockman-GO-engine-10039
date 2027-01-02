@@ -45,6 +45,102 @@ public final class NativeMapPreloader {
 
     private NativeMapPreloader() {}
 
+    /**
+     * Stages a bundled map ZIP into the exact cache layout required by native MapManager.
+     * The "local://" URL is a cache-provenance key only; it is never passed to HttpURLConnection.
+     */
+    public static Result prepareBundledAndStage(android.content.Context context,
+                                                String mapRootPath, String resourceRootPath,
+                                                String gameType, String assetPath,
+                                                String localUrl, boolean stageServer) throws IOException {
+        if (context == null) throw new IOException("The app context is missing.");
+        if (!"g1014".equals(gameType)) {
+            throw new IOException("Bundled local staging is restricted to JailBreak (g1014).");
+        }
+        if (assetPath == null || !assetPath.matches("local-maps/[A-Za-z0-9._-]{1,128}\\.zip")) {
+            throw new IOException("The bundled JailBreak map asset path is invalid.");
+        }
+        if (localUrl == null || !localUrl.matches("local://[A-Za-z0-9._-]{1,128}\\.zip")) {
+            throw new IOException("The bundled JailBreak map cache key is invalid.");
+        }
+        final String baseName = assetPath.substring(assetPath.lastIndexOf('/') + 1,
+                assetPath.length() - 4);
+        final File mapRoot = ensureDirectory(new File(mapRootPath), "map cache root");
+        final File resourceRoot = ensureDirectory(new File(resourceRootPath), "engine resource root");
+        final File mapIdDirectory = ensureDirectory(new File(mapRoot, gameType), "JailBreak map ID directory");
+        final File archiveFile = new File(mapIdDirectory, baseName + ".zip");
+        final File sourceUrlFile = new File(mapIdDirectory, baseName + ".source-url");
+        final File extractedDirectory = new File(mapIdDirectory, baseName);
+        final File serverStageDirectory = new File(resourceRoot, "blockman-go-local-" + gameType);
+        final File serverStageUrlFile = new File(resourceRoot, ".native-map-stage-" + gameType + ".source-url");
+
+        boolean cacheUsable = archiveFile.isFile() && extractedDirectory.isDirectory()
+                && new File(extractedDirectory, "checksums.md5").isFile()
+                && localUrl.equals(readText(sourceUrlFile));
+        if (cacheUsable) {
+            try {
+                verifyNativeChecksums(extractedDirectory);
+            } catch (IOException invalidCache) {
+                Log.w(TAG, "Discarding bundled JailBreak map cache: " + invalidCache.getMessage());
+                cacheUsable = false;
+            }
+        }
+
+        if (!cacheUsable) {
+            deleteTree(archiveFile);
+            deleteTree(sourceUrlFile);
+            deleteTree(extractedDirectory);
+            copyAsset(context, assetPath, archiveFile);
+            extractSafely(archiveFile, extractedDirectory);
+            File checksum = new File(extractedDirectory, "checksums.md5");
+            if (!checksum.isFile() || checksum.length() == 0L) {
+                deleteTree(extractedDirectory);
+                throw new IOException("The bundled JailBreak ZIP has no root checksums.md5.");
+            }
+            verifyNativeChecksums(extractedDirectory);
+            writeText(sourceUrlFile, localUrl);
+        }
+
+        int regionCount = 0;
+        if (stageServer) {
+            if (!localUrl.equals(readText(serverStageUrlFile)) || !serverStageDirectory.isDirectory()) {
+                deleteTree(serverStageDirectory);
+                if (!serverStageDirectory.mkdirs() && !serverStageDirectory.isDirectory()) {
+                    throw new IOException("Could not create JailBreak server map directory: "
+                            + serverStageDirectory.getAbsolutePath());
+                }
+                copyTree(extractedDirectory, serverStageDirectory);
+                regionCount = normalizeServerRegionLayout(serverStageDirectory);
+                writeText(serverStageUrlFile, localUrl);
+            } else {
+                regionCount = normalizeServerRegionLayout(serverStageDirectory);
+            }
+        }
+        return new Result(gameType, baseName, localUrl, extractedDirectory.getAbsolutePath(),
+                serverStageDirectory.getAbsolutePath(), regionCount);
+    }
+
+    private static void copyAsset(android.content.Context context, String assetPath,
+                                  File destination) throws IOException {
+        File parent = destination.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs() && !parent.isDirectory()) {
+            throw new IOException("Could not create bundled-map cache directory.");
+        }
+        InputStream input = null;
+        OutputStream output = null;
+        try {
+            input = new BufferedInputStream(context.getAssets().open(assetPath), BUFFER_SIZE);
+            output = new BufferedOutputStream(new FileOutputStream(destination, false), BUFFER_SIZE);
+            byte[] buffer = new byte[BUFFER_SIZE];
+            int read;
+            while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+            output.flush();
+        } finally {
+            closeQuietly(input);
+            closeQuietly(output);
+        }
+    }
+
     public static Result prepareAndStage(String mapRootPath, String resourceRootPath,
                                          String gameType, String rawUrl) throws IOException {
         if (gameType == null || !gameType.matches("g[0-9]{3,5}")) {

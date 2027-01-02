@@ -141,8 +141,8 @@ void serverThreadMain()
                         : "";
                 cfg.testScriptDir = "";
                 cfg.testScriptCommonDir = "";
-                // The Android process still advertises a single local player.
-                // Remote multiplayer needs a separately deployed native RakNet server.
+                // Generic local worlds stay single-player; the JailBreak direct UDP
+                // host accepts up to eight native clients when its endpoint is reachable.
                 cfg.maxPlayers = selectedGameType == "g1014" ? 8 : 1;
                 cfg.mapID = hasNativeMapRoute ? selectedGameType : "";
                 cfg.userConfig = "users.json";

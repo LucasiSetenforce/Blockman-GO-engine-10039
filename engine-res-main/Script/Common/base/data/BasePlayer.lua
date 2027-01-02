@@ -74,6 +74,16 @@ function CBasePlayer:respawn(clientPeer)
 end
 
 function CBasePlayer:initStaticAttr(teamId)
+    -- The standalone Android JailBreak profile has no Blockman user-attribute
+    -- service. Populate safe local defaults and finish login synchronously.
+    if JailBreakLocalMode then
+        self.staticAttr.hasInit = true
+        self.staticAttr.role = teamId or 0
+        self:sendLoginResult(true, teamId or self.dynamicAttr.team, "",
+                PlayerManager:getPlayerCount(), PlayerManager:getMaxPlayer())
+        self:setShowName(self:buildShowName())
+        return
+    end
     WebResponse:registerCallBack(function(data)
         if data == nil then
             self:sendLoginResult(false, teamId or self.dynamicAttr.team, "",

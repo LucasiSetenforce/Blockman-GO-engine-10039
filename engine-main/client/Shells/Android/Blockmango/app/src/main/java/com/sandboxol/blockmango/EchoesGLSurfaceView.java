@@ -17,10 +17,7 @@ import com.sandboxol.web.ResetMiniGameTask;
 
 import java.util.Timer;
 import java.util.TimerTask;
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 
 import javax.microedition.khronos.opengles.GL10;
 
@@ -136,49 +133,15 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
         if (trimmed.length() == 0) return "Player";
         return trimmed.length() > 24 ? trimmed.substring(0, 24) : trimmed;
     }
-    /** Stages only JailBreak's checked-in map archive; no other minigame is touched. */
+    /** Stages the bundled JailBreak ZIP with the same checksum/cache markers used by native MapManager. */
     private void stageJailBreakMap(String workDir, String clientMapPath, boolean stageServer) throws IOException {
-        File clientMapDir = new File(clientMapPath, "g1014");
-        if (!clientMapDir.isDirectory() && !clientMapDir.mkdirs()) {
-            throw new IOException("Could not create JailBreak client map directory: " + clientMapDir);
+        NativeMapPreloader.Result prepared = NativeMapPreloader.prepareBundledAndStage(
+                getContext(), clientMapPath, workDir, "g1014",
+                LOCAL_MAP_ASSET_ROOT + JAILBREAK_MAP_ZIP, jailbreakLocalMapUrl(), stageServer);
+        if (stageServer && !prepared.hasAnvilRegionData()) {
+            throw new IOException(prepared.describeChunkSource()
+                    + " The bundled JailBreak archive must include native Anvil region files.");
         }
-
-        File extractedClientMap = new File(clientMapDir,
-                JAILBREAK_MAP_ZIP.substring(0, JAILBREAK_MAP_ZIP.length() - 4));
-        deleteJailBreakMapTree(extractedClientMap);
-        File clientZip = new File(clientMapDir, JAILBREAK_MAP_ZIP);
-        if (clientZip.exists() && !clientZip.delete()) {
-            throw new IOException("Could not replace the JailBreak map archive: " + clientZip);
-        }
-        try (InputStream input = getContext().getAssets().open(LOCAL_MAP_ASSET_ROOT + JAILBREAK_MAP_ZIP);
-             FileOutputStream output = new FileOutputStream(clientZip)) {
-            byte[] buffer = new byte[32768];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-        }
-
-        if (!stageServer) return;
-        File serverMapDir = new File(workDir, "blockman-go-local-g1014");
-        File marker = new File(serverMapDir, ".bundled-map-v4");
-        if (marker.isFile()) return;
-        deleteJailBreakMapTree(serverMapDir);
-        if (!serverMapDir.mkdirs() && !serverMapDir.isDirectory()) {
-            throw new IOException("Could not create JailBreak server map directory: " + serverMapDir);
-        }
-        SpeedChunkLoader.stageArchive(getContext(),
-                LOCAL_MAP_ASSET_ROOT + JAILBREAK_MAP_ZIP, serverMapDir, false);
-        if (!marker.createNewFile()) {
-            throw new IOException("Could not mark staged JailBreak map: " + marker);
-        }
-    }
-
-    private void deleteJailBreakMapTree(File file) throws IOException {
-        if (!file.exists()) return;
-        File[] children = file.listFiles();
-        if (children != null) {
-            for (File child : children) deleteJailBreakMapTree(child);
-        }
-        if (!file.delete()) throw new IOException("Could not remove stale JailBreak map data: " + file);
     }
 
     private static final int LOCAL_SERVER_PORT = 19130;
