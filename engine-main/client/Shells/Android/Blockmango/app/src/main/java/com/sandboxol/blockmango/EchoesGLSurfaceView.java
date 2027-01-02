@@ -495,7 +495,7 @@ public class EchoesGLSurfaceView extends GLSurfaceView implements EnterMiniGameT
             directDispatch.gAddr = directAddress;
             directDispatch.name = selectedLocalPlayerName;
             directDispatch.userId = DIRECT_SESSION_USER_ID;
-            directDispatch.signature = "direct-host-test";
+            directDispatch.signature = "local-token";
             directDispatch.timestamp = System.currentTimeMillis() / 1000L;
             directDispatch.gameType = selectedLocalGameType;
             directDispatch.mapName = selectedLocalMapId;
