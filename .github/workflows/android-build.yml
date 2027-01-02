@@ -31,6 +31,7 @@ on:
       - main
       - diagnostic/trace-viewer-ui
       - feature/mapurls-profile-multiplayer
+      - integration/zyro-jailbreak-economy-multiplayer
   workflow_dispatch:
     inputs:
       build_type:

@@ -962,8 +962,7 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
                         }
                         EchoesGLSurfaceView.setSelectedLocalGame("g1014", "g1014", "", mCurrentUsername);
                         EchoesGLSurfaceView.setDirectServerAddress("");
-                        mShowGMHelper = true;
-                        requestGameplayLandscapeOrientation();
+                                        requestGameplayLandscapeOrientation();
                         StartupTrace.mark("multiplayer-host-jailbreak");
                         startGameInitialization();
                     }
@@ -1016,7 +1015,6 @@ public class EchoesActivity extends Activity implements EchoesHelperListener {
         }
         EchoesGLSurfaceView.setSelectedLocalGame("g1014", "g1014", "", mCurrentUsername);
         EchoesGLSurfaceView.setDirectServerAddress(host + ":" + port);
-        mShowGMHelper = false;
         requestGameplayLandscapeOrientation();
         StartupTrace.mark("multiplayer-join-jailbreak");
         startGameInitialization();
